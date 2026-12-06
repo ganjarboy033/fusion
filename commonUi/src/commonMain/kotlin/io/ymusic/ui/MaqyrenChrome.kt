@@ -228,6 +228,7 @@ fun WavySeekBar(
 @Composable
 fun DownloadChip(item: YtFeedItem, modifier: Modifier = Modifier) {
     val launcher = LocalDownloadLauncher.current ?: return
+    if (!LocalCustomize.current.downloadChip) return
     if (item.kind != YtFeedItem.KIND_VIDEO || item.live) return
     val shape = RoundedCornerShape(50)
     Row(

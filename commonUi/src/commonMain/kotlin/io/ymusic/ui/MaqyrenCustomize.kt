@@ -1,0 +1,247 @@
+package io.ymusic.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.ymusic.dynamicengine.yt.YtThumb
+import io.ymusic.imageloader.ImageSource
+import io.ymusic.settings.AppSettings
+import io.ymusic.settings.IntSetting
+import io.ymusic.settings.flow
+import io.ymusic.settings.put
+import io.ymusic.ui.resources.Res
+import io.ymusic.ui.resources.cz_cards
+import io.ymusic.ui.resources.cz_customize_summary
+import io.ymusic.ui.resources.cz_download_chip
+import io.ymusic.ui.resources.cz_effects
+import io.ymusic.ui.resources.cz_end
+import io.ymusic.ui.resources.cz_feed
+import io.ymusic.ui.resources.cz_home_layout
+import io.ymusic.ui.resources.cz_home_lists
+import io.ymusic.ui.resources.cz_list
+import io.ymusic.ui.resources.cz_middle
+import io.ymusic.ui.resources.cz_orig
+import io.ymusic.ui.resources.cz_page_channels
+import io.ymusic.ui.resources.cz_page_home
+import io.ymusic.ui.resources.cz_page_library
+import io.ymusic.ui.resources.cz_page_playlists
+import io.ymusic.ui.resources.cz_page_search
+import io.ymusic.ui.resources.cz_playlists
+import io.ymusic.ui.resources.cz_playlists_you
+import io.ymusic.ui.resources.cz_rows
+import io.ymusic.ui.resources.cz_same
+import io.ymusic.ui.resources.cz_shorts_home
+import io.ymusic.ui.resources.cz_start
+import io.ymusic.ui.resources.cz_tabs
+import io.ymusic.ui.resources.cz_theme
+import io.ymusic.ui.resources.cz_thumbnails
+import io.ymusic.ui.resources.cz_title
+import io.ymusic.ui.resources.cz_video_layout
+import io.ymusic.ui.resources.cz_videos
+import io.ymusic.ui.resources.cz_watch
+import io.ymusic.ui.resources.settings_mini_shrink
+import io.ymusic.ui.resources.settings_nav_glass
+import io.ymusic.ui.resources.settings_wavy_seekbar
+import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.stringResource
+
+/** Pages whose video layout (cards / list) can be set on its own — the MeeTube "Video layout" list. */
+enum class VideoPage(val key: String, val label: StringResource) {
+    Home("home", Res.string.cz_page_home),
+    Library("library", Res.string.cz_page_library),
+    Playlists("playlists", Res.string.cz_page_playlists),
+    Channels("channels", Res.string.cz_page_channels),
+    Search("search", Res.string.cz_page_search),
+
+    /** A feed that follows no page setting (YT Music tabs): always the app-wide layout. */
+    Other("other", Res.string.cz_page_home),
+}
+
+/** Everything the Customization screens set, as one read-only snapshot for the feed and thumbnails. */
+data class CustomizePrefs(
+    val homeRows: Boolean = false,
+    val shortsOnHome: Boolean = true,
+    val thumbFrame: Int = 0,
+    val playlistsAsList: Boolean = false,
+    val videoLayout: Int = 0,
+    val perPage: Map<String, Int> = emptyMap(),
+    val downloadChip: Boolean = true,
+) {
+    /** True when [page] shows videos as list rows (its own choice, else the app-wide one). */
+    fun listFor(page: VideoPage): Boolean {
+        val own = perPage[page.key] ?: -1
+        return if (own == -1) videoLayout == 1 else own == 1
+    }
+}
+
+val LocalCustomize = staticCompositionLocalOf { CustomizePrefs() }
+
+@Composable
+fun rememberCustomizePrefs(graph: AppGraph): CustomizePrefs {
+    val rows by remember(graph) { graph.settings.flow(AppSettings.homeRows) }.collectAsStateWithLifecycle()
+    val shorts by remember(graph) { graph.settings.flow(AppSettings.shortsOnHome) }.collectAsStateWithLifecycle()
+    val frame by remember(graph) { graph.settings.flow(AppSettings.thumbFrame) }.collectAsStateWithLifecycle()
+    val plist by remember(graph) { graph.settings.flow(AppSettings.playlistsAsList) }.collectAsStateWithLifecycle()
+    val layout by remember(graph) { graph.settings.flow(AppSettings.videoLayout) }.collectAsStateWithLifecycle()
+    val dl by remember(graph) { graph.settings.flow(AppSettings.downloadChip) }.collectAsStateWithLifecycle()
+    val perPage = VideoPage.entries.filter { it != VideoPage.Other }.associate { p ->
+        val v by remember(graph) { graph.settings.flow(AppSettings.videoLayoutPage(p.key)) }.collectAsStateWithLifecycle()
+        p.key to v
+    }
+    return CustomizePrefs(rows, shorts, frame, plist, layout, perPage, dl)
+}
+
+/**
+ * Thumbnail frame choice: YouTube serves frames of the video as hq1 / hq2 / hq3 (start, middle,
+ * end). The chosen frame goes first; the normal sources stay behind it as the fallback.
+ */
+internal fun applyThumbFrame(
+    thumbs: List<YtThumb>,
+    base: Pair<String, List<ImageSource>>,
+    frame: Int,
+): Pair<String, List<ImageSource>> {
+    if (frame !in 1..3) return base
+    val id = thumbs.firstNotNullOfOrNull { youtubeVideoIdOf(it.url) } ?: return base
+    val url = "https://i.ytimg.com/vi/$id/hq$frame.jpg"
+    return (base.first + "#frame$frame") to (listOf(ImageSource(url, 1280, 720)) + base.second)
+}
+
+private enum class CzPage { Hub, Theme, HomeLists, Watch, Tabs, Effects }
+
+@Composable
+fun CustomizeEntryRow(onClick: () -> Unit) = HubRow(Res.string.cz_title, stringResource(Res.string.cz_customize_summary), onClick)
+
+@Composable
+private fun HubRow(title: StringResource, summary: String?, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick)
+            .padding(horizontal = DesignSpacing.SettingsRowHorizontal, vertical = DesignSpacing.SettingsRowVertical),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(title), style = TextStyle(fontSize = 15.sp, color = DesignColors.Ink))
+            if (summary != null) Text(summary, style = TextStyle(fontSize = 12.sp, color = DesignColors.InkSecondary))
+        }
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = DesignColors.InkSecondary)
+    }
+}
+
+/** A titled row of selectable chips; [selected] is an index into [labels]. */
+@Composable
+private fun Choice(title: StringResource, labels: List<StringResource>, selected: Int, onSelect: (Int) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = DesignSpacing.SettingsRowHorizontal, vertical = 8.dp)) {
+        Text(stringResource(title), style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = DesignColors.Ink))
+        Row(
+            Modifier.horizontalScroll(rememberScrollState()).padding(top = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            labels.forEachIndexed { i, l -> FeedChip(stringResource(l), selected = i == selected) { onSelect(i) } }
+        }
+    }
+}
+
+@Composable
+fun CustomizationScreen(graph: AppGraph, onBack: () -> Unit) {
+    var page by remember { mutableStateOf(CzPage.Hub) }
+    NestedBackHandler(enabled = true) { if (page == CzPage.Hub) onBack() else page = CzPage.Hub }
+    val scope = rememberCoroutineScope()
+    val prefs = LocalCustomize.current
+    fun <T> set(put: suspend () -> T) { scope.launch { put() } }
+
+    val title = when (page) {
+        CzPage.Hub -> Res.string.cz_title
+        CzPage.Theme -> Res.string.cz_theme
+        CzPage.HomeLists -> Res.string.cz_home_lists
+        CzPage.Watch -> Res.string.cz_watch
+        CzPage.Tabs -> Res.string.cz_tabs
+        CzPage.Effects -> Res.string.cz_effects
+    }
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { if (page == CzPage.Hub) onBack() else page = CzPage.Hub }) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = DesignColors.Ink)
+            }
+            Text(stringResource(title), style = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = DesignColors.InkStrong))
+        }
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp + LocalMiniPlayerInset.current)) {
+            when (page) {
+                CzPage.Hub -> {
+                    HubRow(Res.string.cz_theme, null) { page = CzPage.Theme }
+                    HubRow(Res.string.cz_home_lists, null) { page = CzPage.HomeLists }
+                    HubRow(Res.string.cz_watch, null) { page = CzPage.Watch }
+                    HubRow(Res.string.cz_tabs, null) { page = CzPage.Tabs }
+                    HubRow(Res.string.cz_effects, null) { page = CzPage.Effects }
+                }
+                CzPage.Theme -> {
+                    val theme by remember(graph) { graph.settings.flow(AppSettings.theme) }.collectAsStateWithLifecycle()
+                    ThemeRow(theme) { v -> set { graph.settings.put(AppSettings.theme, v) } }
+                }
+                CzPage.HomeLists -> {
+                    Choice(Res.string.cz_home_layout, listOf(Res.string.cz_feed, Res.string.cz_rows), if (prefs.homeRows) 1 else 0) {
+                        set { graph.settings.put(AppSettings.homeRows, it == 1) }
+                    }
+                    MaqyrenToggleRow(Res.string.cz_shorts_home, prefs.shortsOnHome) { v -> set { graph.settings.put(AppSettings.shortsOnHome, v) } }
+                    Choice(
+                        Res.string.cz_thumbnails,
+                        listOf(Res.string.cz_orig, Res.string.cz_start, Res.string.cz_middle, Res.string.cz_end),
+                        prefs.thumbFrame.coerceIn(0, 3),
+                    ) { set { graph.settings.put(AppSettings.thumbFrame, it) } }
+                    Choice(Res.string.cz_playlists_you, listOf(Res.string.cz_playlists, Res.string.cz_videos), if (prefs.playlistsAsList) 1 else 0) {
+                        set { graph.settings.put(AppSettings.playlistsAsList, it == 1) }
+                    }
+                    Choice(Res.string.cz_video_layout, listOf(Res.string.cz_cards, Res.string.cz_list), prefs.videoLayout.coerceIn(0, 1)) {
+                        set { graph.settings.put(AppSettings.videoLayout, it) }
+                    }
+                    VideoPage.entries.filter { it != VideoPage.Other }.forEach { p ->
+                        // index 0 = same as all pages (-1), 1 = cards (0), 2 = list (1)
+                        Choice(p.label, listOf(Res.string.cz_same, Res.string.cz_cards, Res.string.cz_list), (prefs.perPage[p.key] ?: -1) + 1) {
+                            set { graph.settings.put(AppSettings.videoLayoutPage(p.key), it - 1) }
+                        }
+                    }
+                }
+                CzPage.Watch -> {
+                    val wavy by remember(graph) { graph.settings.flow(AppSettings.wavySeekbar) }.collectAsStateWithLifecycle()
+                    MaqyrenToggleRow(Res.string.settings_wavy_seekbar, wavy) { v -> set { graph.settings.put(AppSettings.wavySeekbar, v) } }
+                }
+                CzPage.Tabs -> {
+                    val glass by remember(graph) { graph.settings.flow(AppSettings.navGlassPercent) }.collectAsStateWithLifecycle()
+                    val shrink by remember(graph) { graph.settings.flow(AppSettings.miniShrinkOnScroll) }.collectAsStateWithLifecycle()
+                    MaqyrenSliderRow(Res.string.settings_nav_glass, glass) { v -> set { graph.settings.put(AppSettings.navGlassPercent, v) } }
+                    MaqyrenToggleRow(Res.string.settings_mini_shrink, shrink) { v -> set { graph.settings.put(AppSettings.miniShrinkOnScroll, v) } }
+                }
+                CzPage.Effects -> {
+                    MaqyrenToggleRow(Res.string.cz_download_chip, prefs.downloadChip) { v -> set { graph.settings.put(AppSettings.downloadChip, v) } }
+                }
+            }
+        }
+    }
+}

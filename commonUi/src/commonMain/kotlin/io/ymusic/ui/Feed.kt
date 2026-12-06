@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -365,6 +366,10 @@ fun FeedList(
     topContent: (@Composable () -> Unit)? = null,
     listState: LazyListState? = null,
     onDeeplink: ((link: String, title: String?) -> Unit)? = null,
+    /** Which Customization page this feed belongs to (cards/list, Home rows). */
+    page: VideoPage = VideoPage.Other,
+    /** Phones: show this many grid columns instead of one (Profile's "Playlists" style). */
+    forceGridColumns: Int? = null,
 ) {
     val state by pager.state.collectAsStateWithLifecycle()
     // Pull-to-refresh / F5 reloads the surface from the top: drop any chip filter and take the
@@ -421,7 +426,7 @@ fun FeedList(
                         }
                     }
                 } else {
-                    FeedSections(s, pager, coordinator, modifier, onOpen, onPlayItem, topContent, listState, onDeeplink)
+                    FeedSections(s, pager, coordinator, modifier, onOpen, onPlayItem, topContent, listState, onDeeplink, page, forceGridColumns)
                 }
             }
         }
@@ -579,6 +584,8 @@ private fun FeedSections(
     topContent: (@Composable () -> Unit)? = null,
     hoistedListState: LazyListState? = null,
     onDeeplink: ((link: String, title: String?) -> Unit)? = null,
+    page: VideoPage = VideoPage.Other,
+    forceGridColumns: Int? = null,
 ) {
     // Collapsible sections start collapsed; the map survives recomposition, keyed by section slot.
     val expanded = remember { mutableStateMapOf<Int, Boolean>() }
@@ -589,8 +596,18 @@ private fun FeedSections(
     BoxWithConstraints(modifier.fillMaxSize()) {
         val layoutWidth = railStableWidth(maxWidth)
         val metrics = gridMetricsFor(layoutWidth)
-        val layout = feedLayoutFor(layoutWidth)
-        val columns = if (layout != FeedLayout.Grid) 1 else gridColumnsFor(layoutWidth)
+        val custom = LocalCustomize.current
+        val wantList = custom.listFor(page)
+        val baseLayout = feedLayoutFor(layoutWidth)
+        // Customization: List turns a wide grid into list rows; Cards turn a phone's rows into big cards.
+        val layout = if (baseLayout == FeedLayout.Grid && wantList && forceGridColumns == null) FeedLayout.WideList else baseLayout
+        val columns = when {
+            layout == FeedLayout.Grid -> gridColumnsFor(layoutWidth)
+            forceGridColumns != null -> forceGridColumns
+            else -> 1
+        }
+        val cards = columns == 1 && !wantList && layout != FeedLayout.SquareList
+        val homeRows = custom.homeRows && page == VideoPage.Home
         val wide = layout == FeedLayout.WideList
         val compactTitle = feedCompactTitleFor(layoutWidth)
         val listState = hoistedListState ?: rememberLazyListState()
@@ -629,6 +646,8 @@ private fun FeedSections(
                     moreFocus = moreFocus,
                     sectionFocus = sectionFocus.getOrPut(index) { LoadMoreFocus() },
                     columns = columns,
+                    cards = cards,
+                    homeRows = homeRows,
                     metrics = metrics,
                     wide = wide,
                     compactTitle = compactTitle,
@@ -678,6 +697,8 @@ private fun androidx.compose.foundation.lazy.LazyListScope.feedSection(
     moreFocus: LoadMoreFocus,
     sectionFocus: LoadMoreFocus,
     columns: Int,
+    cards: Boolean = false,
+    homeRows: Boolean = false,
     metrics: GridMetrics,
     wide: Boolean,
     compactTitle: Boolean,
@@ -728,6 +749,28 @@ private fun androidx.compose.foundation.lazy.LazyListScope.feedSection(
         item(key = "shorts-shelf:$sectionIndex") { ShortsShelf(section.items, onOpen) }
         return
     }
+    if (homeRows && section.items.size >= 2 && section.items.none { it.kind == YtFeedItem.KIND_CHANNEL }) {
+        // Home "Rows": one sideways-scrolling row of cards per section (MeeTube / SmartTube style).
+        item(key = "home-row:$sectionIndex") {
+            androidx.compose.foundation.lazy.LazyRow(
+                contentPadding = PaddingValues(horizontal = metrics.margin - metrics.inset),
+                horizontalArrangement = Arrangement.spacedBy(metrics.gutter - metrics.inset * 2),
+                modifier = Modifier.padding(bottom = DesignSpacing.GridRowGap),
+            ) {
+                items(section.items.size, key = { "r$sectionIndex:${section.items[it].id}:$it" }) { i ->
+                    val item = section.items[i]
+                    FeedGridCard(
+                        item,
+                        actions = itemActions(item, coordinator),
+                        onClick = rememberItemClick(item, section, coordinator, onOpen, onPlayItem),
+                        modifier = Modifier.width(248.dp),
+                        inset = metrics.inset,
+                    )
+                }
+            }
+        }
+        return
+    }
     // A collapsed section keeps a few rows, resolved by column count from an engine-supplied
     // ladder (YtSection.collapsedRows, remotely tunable per section) or the app default —
     // index columns-1, the last entry extending to wider layouts.
@@ -738,14 +781,26 @@ private fun androidx.compose.foundation.lazy.LazyListScope.feedSection(
     if (columns == 1) {
         items(shown.size, key = { keys[it] }) { i ->
             val item = shown[i]
-            FeedListItem(
-                item,
-                actions = itemActions(item, coordinator),
-                onClick = rememberItemClick(item, section, coordinator, onOpen, onPlayItem),
-                modifier = moreFocus.item(firstIndex + i).then(sectionFocus.item(i)),
-                wide = wide,
-                compactTitle = compactTitle,
-            )
+            if (cards && item.kind != YtFeedItem.KIND_CHANNEL) {
+                FeedGridCard(
+                    item,
+                    actions = itemActions(item, coordinator),
+                    onClick = rememberItemClick(item, section, coordinator, onOpen, onPlayItem),
+                    modifier = Modifier.fillMaxWidth()
+                        .padding(start = metrics.margin - metrics.inset, end = metrics.margin - metrics.inset, bottom = 8.dp)
+                        .then(moreFocus.item(firstIndex + i)).then(sectionFocus.item(i)),
+                    inset = metrics.inset,
+                )
+            } else {
+                FeedListItem(
+                    item,
+                    actions = itemActions(item, coordinator),
+                    onClick = rememberItemClick(item, section, coordinator, onOpen, onPlayItem),
+                    modifier = moreFocus.item(firstIndex + i).then(sectionFocus.item(i)),
+                    wide = wide,
+                    compactTitle = compactTitle,
+                )
+            }
         }
     } else {
         val rows = shown.chunked(columns)

@@ -52,7 +52,8 @@ internal fun BoxScope.ThumbImage(
     shape: Shape,
     placeholder: (@Composable BoxScope.() -> Unit)? = null,
 ) {
-    val request = thumbRequestSources(thumbs)
+    val frame = LocalCustomize.current.thumbFrame
+    val request = thumbRequestSources(thumbs)?.let { applyThumbFrame(thumbs, it, frame) }
     ImageLayer(request?.first, request?.second.orEmpty(), shape, placeholder)
 }
 

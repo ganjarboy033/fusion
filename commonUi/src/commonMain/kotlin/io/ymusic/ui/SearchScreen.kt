@@ -335,6 +335,7 @@ fun SearchScreen(
             FeedList(
                 s.pager,
                 coordinator,
+                page = VideoPage.Search,
                 emptyMessage = stringResource(Res.string.search_no_results),
                 onOpen = onOpen,
                 listState = s.listState,

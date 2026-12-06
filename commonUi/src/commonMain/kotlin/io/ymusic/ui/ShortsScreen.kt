@@ -63,6 +63,9 @@ private val ShortsTopics = listOf(
     "Gaming shorts", "Music shorts", "Entertainment shorts", "Tech shorts",
 )
 
+/** A Short's own tiles carry no duration (null) — keep those; a known duration must be <= 3 minutes. */
+private fun isShortLength(item: YtFeedItem): Boolean = item.durationMs?.let { it in 1L..MaxShortMs } ?: true
+
 /** A Short is a video of up to 3 minutes (YouTube's own cap since 2024). */
 private const val MaxShortMs = 180_000L
 
@@ -78,7 +81,7 @@ internal suspend fun loadShortsShelf(graph: AppGraph, log: kmpcommon.log.Logger?
         shelf.ifEmpty {
             runCatching { graph.engines.search(query = "#shorts", logger = log) }.getOrNull()
                 ?.sections?.flatMap { it.items }.orEmpty()
-                .filter { it.kind == YtFeedItem.KIND_VIDEO && !it.live && (it.durationMs ?: 0L) in 1L..MaxShortMs }
+                .filter { it.kind == YtFeedItem.KIND_VIDEO && !it.live && isShortLength(it) }
         }
     }.orEmpty()
 
@@ -117,7 +120,7 @@ private class ShortsFeedState(private val graph: AppGraph, private val chip: Sho
             }
             val got = runCatching { graph.engines.search(query = query, logger = graph.logger?.fork("Shorts")) }
                 .getOrNull()?.sections?.flatMap { it.items }.orEmpty()
-                .filter { (it.durationMs ?: 0L) in 1L..MaxShortMs }
+                .filter { isShortLength(it) }
                 .fresh()
             if (got.isNotEmpty()) return got
         }
@@ -151,7 +154,8 @@ fun ShortsScreen(
     onDeeplink: ((link: String, title: String?) -> Unit)? = null,
 ) {
     var chip by remember { mutableStateOf(ShortsChip.All) }
-    val state = remember(graph, chip) { ShortsFeedState(graph, chip) }
+    var attempt by remember { mutableStateOf(0) }
+    val state = remember(graph, chip, attempt) { ShortsFeedState(graph, chip) }
     LaunchedEffect(state) { state.first() }
     val list = state.items
     val scope = rememberCoroutineScope()
@@ -163,7 +167,12 @@ fun ShortsScreen(
             when {
                 list == null -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator(color = DesignColors.Accent) }
                 list.isEmpty() -> Box(Modifier.fillMaxSize(), Alignment.Center) {
-                    Text(stringResource(Res.string.shorts_empty), color = DesignColors.InkSecondary)
+                    // Tap to try again (a failed network call looks the same as "no Shorts").
+            Text(
+                stringResource(Res.string.shorts_empty),
+                color = DesignColors.InkSecondary,
+                modifier = Modifier.clickable { attempt++ }.padding(24.dp),
+            )
                 }
                 else -> {
                     val pager = rememberPagerState { list.size }

@@ -174,6 +174,17 @@ object AppSettings {
     val navGlassPercent = IntSetting("ui.navGlassPercent", 78)
     val miniShrinkOnScroll = BoolSetting("ui.miniShrinkOnScroll", true)
 
+    /** Customization > Home and video lists (mirrors MeeTube's). */
+    val homeRows = BoolSetting("ui.homeRows", false)
+    val shortsOnHome = BoolSetting("ui.shortsOnHome", true)
+    /** 0 original, 1 start, 2 middle, 3 end frame of the video as the thumbnail. */
+    val thumbFrame = IntSetting("ui.thumbFrame", 0)
+    val playlistsAsList = BoolSetting("ui.playlistsAsList", false)
+    /** 0 cards, 1 list — the app-wide default; a page's own value (-1 = follow) overrides it. */
+    val videoLayout = IntSetting("ui.videoLayout", 0)
+    fun videoLayoutPage(pageKey: String) = IntSetting("ui.videoLayout.$pageKey", -1)
+    val downloadChip = BoolSetting("ui.downloadChip", true)
+
     /**
      * Whether anonymous crash reports may be sent. Default OFF — reporting must never start before
      * the user said yes in Settings.

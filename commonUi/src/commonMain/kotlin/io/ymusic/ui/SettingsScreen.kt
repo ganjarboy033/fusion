@@ -125,8 +125,19 @@ import org.jetbrains.compose.resources.stringResource
 import projectcommon.error.runSuspendCatching
 import projectcommon.log.captureUnlessEnvironmental
 
+/** Settings with the Customization screens (MeeTube-style) one tap away. */
 @Composable
 fun SettingsScreen(graph: AppGraph, signedIn: Boolean = false, onLogin: () -> Unit = {}) {
+    var customizing by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    if (customizing) {
+        CustomizationScreen(graph) { customizing = false }
+    } else {
+        SettingsMain(graph, signedIn, onLogin) { customizing = true }
+    }
+}
+
+@Composable
+private fun SettingsMain(graph: AppGraph, signedIn: Boolean, onLogin: () -> Unit, onOpenCustomize: () -> Unit) {
     val scope = rememberCoroutineScope()
     val uiLanguage by remember(graph) { graph.settings.flow(AppSettings.uiLanguage) }.collectAsStateWithLifecycle()
     val theme by remember(graph) { graph.settings.flow(AppSettings.theme) }.collectAsStateWithLifecycle()
@@ -163,6 +174,7 @@ fun SettingsScreen(graph: AppGraph, signedIn: Boolean = false, onLogin: () -> Un
     TrackScroll { scrollState.canScrollBackward }
     Column(Modifier.fillMaxSize().verticalScroll(scrollState).padding(bottom = DesignSpacing.SettingsSectionGap + LocalMiniPlayerInset.current)) {
         SettingsSection(Res.string.settings_section_appearance) {
+            CustomizeEntryRow(onOpenCustomize)
             ThemeRow(
                 current = theme,
                 onSelect = { value -> scope.launch { graph.settings.put(AppSettings.theme, value) } },
@@ -650,7 +662,7 @@ private val ThemeOptions: List<Pair<String, StringResource>> = listOf(
 )
 
 @Composable
-private fun ThemeRow(current: String, onSelect: (String) -> Unit) {
+internal fun ThemeRow(current: String, onSelect: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Row(
         Modifier

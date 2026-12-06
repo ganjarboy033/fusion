@@ -246,6 +246,7 @@ fun App(
     val palette = designPaletteFor(themePref, androidx.compose.foundation.isSystemInDarkTheme(), accentPref)
     val wavyPref by remember(graph) { graph.settings.flow(AppSettings.wavySeekbar) }.collectAsStateWithLifecycle()
     val glassPref by remember(graph) { graph.settings.flow(AppSettings.navGlassPercent) }.collectAsStateWithLifecycle()
+    val customizePrefs = rememberCustomizePrefs(graph)
     var section by sectionState
     LaunchedEffect(graph.settings) {
         snapshotFlow { sectionState.value }
@@ -263,6 +264,7 @@ fun App(
                     LocalRefreshRequests provides graph.refreshRequests,
                     LocalUriHandler provides uriHandler,
                     LocalWavySeekbar provides wavyPref,
+                    LocalCustomize provides customizePrefs,
                     LocalGlassAlpha provides (glassPref / 100f).coerceIn(0.3f, 1f),
                 ) {
                     AppRoot(graph, section, catalogue, uriFailures = uriHandler.failures, onSection = { section = it })
@@ -1654,13 +1656,14 @@ private fun DiscoverFeed(
         // Recommended and Top tracks cost no network and grow as the user plays, so they rebuild
         // on every visit on a scope that dies with the tab instead of freezing the first read.
         val localScope = rememberCoroutineScope()
-        var chipState by rememberSaveable { mutableStateOf(HomeChip.All) }
+        var chipState by remember { mutableStateOf(HomeChip.All) }
         val homeChip = if (tab == DiscoverTab.Home) chipState else HomeChip.All
+        val shortsOnHome = LocalCustomize.current.shortsOnHome
         val localFeed = tab == DiscoverTab.Recommended || tab == DiscoverTab.TopTracks
         // Cached per tab (and on the app scope): coming back to the tab — or back from
         // search / a detail page — shows the feed as it was, no reload. Re-keyed on loginEpoch so a
         // sign-in/out rebuilds the feed under the new (personalized/anonymous) identity.
-        val session = remember(tab, localeEpoch, loginEpoch, homeChip) {
+        val session = remember(tab, localeEpoch, loginEpoch, homeChip, shortsOnHome) {
             if (localFeed) {
                 FeedSession(localScope, graph.logger?.fork(tab.name)) {
                     when (tab) {
@@ -1673,12 +1676,12 @@ private fun DiscoverFeed(
                     }
                 }.also { it.pager.refresh() }
             } else {
-                sessions.getOrPut(tab.name + ":" + homeChip.name) {
+                sessions.getOrPut(tab.name + ":" + homeChip.name + ":" + shortsOnHome) {
                     val log = graph.logger?.fork(tab.name)
                     val home: suspend (String?, Boolean) -> YtFeedPage = { continuation, refresh ->
                         // Beranda's Shorts shelf rides along with the FIRST page only, fetched in parallel and
                         // never allowed to fail or delay the feed (4 s cap, errors -> no shelf).
-                        val wantShelf = tab == DiscoverTab.Home && continuation == null && homeChip == HomeChip.All
+                        val wantShelf = tab == DiscoverTab.Home && continuation == null && homeChip == HomeChip.All && shortsOnHome
                         val shelf = kotlinx.coroutines.coroutineScope {
                             val pending = if (wantShelf) async { loadShortsShelf(graph, log) } else null
                             val loaded = graph.engines.extractHomeFeed(continuation = continuation, logger = log, refresh = refresh)
@@ -1736,6 +1739,7 @@ private fun DiscoverFeed(
             FeedList(
                 session.pager,
                 coordinator,
+                page = VideoPage.Home,
                 emptyMessage = stringResource(
                     when (tab) {
                         DiscoverTab.Music -> Res.string.discover_no_trending

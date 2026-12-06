@@ -212,6 +212,7 @@ fun PlaylistDetailScreen(
             FeedList(
                 s.feed.pager,
                 coordinator,
+                page = VideoPage.Playlists,
                 onPlayItem = { tapped ->
                     coordinator.playAll(
                         videos,
@@ -358,6 +359,7 @@ fun FeedDetailScreen(
         FeedList(
             session.feed.pager,
             coordinator,
+            page = VideoPage.Library,
             onOpen = onOpen,
             listState = session.feed.listState,
             onDeeplink = onDeeplink,
@@ -506,6 +508,7 @@ fun ChannelDetailScreen(
         FeedList(
             s.feed.pager,
             coordinator,
+            page = VideoPage.Channels,
             onOpen = onOpen,
             // Loading is a bare spinner — the header waits for the page instead of rendering from the tapped item.
             topContent = if (onHomeTab && ready != null) {
