@@ -253,6 +253,7 @@ fun MusicDetailScreen(
         FeedList(
             session.feed.pager,
             coordinator,
+            page = if (isFeed) VideoPage.Library else VideoPage.Playlists,
             onPlayItem = if (isFeed) {
                 null
             } else {

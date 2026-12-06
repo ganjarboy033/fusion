@@ -368,8 +368,8 @@ fun FeedList(
     onDeeplink: ((link: String, title: String?) -> Unit)? = null,
     /** Which Customization page this feed belongs to (cards/list, Home rows). */
     page: VideoPage = VideoPage.Other,
-    /** Phones: show this many grid columns instead of one (Profile's "Playlists" style). */
-    forceGridColumns: Int? = null,
+    /** Profile ("You") page only: playlist-only sections as a 2-column grid (true) or rows (false); null = no special case. */
+    playlistsAsGrid: Boolean? = null,
 ) {
     val state by pager.state.collectAsStateWithLifecycle()
     // Pull-to-refresh / F5 reloads the surface from the top: drop any chip filter and take the
@@ -426,7 +426,7 @@ fun FeedList(
                         }
                     }
                 } else {
-                    FeedSections(s, pager, coordinator, modifier, onOpen, onPlayItem, topContent, listState, onDeeplink, page, forceGridColumns)
+                    FeedSections(s, pager, coordinator, modifier, onOpen, onPlayItem, topContent, listState, onDeeplink, page, playlistsAsGrid)
                 }
             }
         }
@@ -585,7 +585,7 @@ private fun FeedSections(
     hoistedListState: LazyListState? = null,
     onDeeplink: ((link: String, title: String?) -> Unit)? = null,
     page: VideoPage = VideoPage.Other,
-    forceGridColumns: Int? = null,
+    playlistsAsGrid: Boolean? = null,
 ) {
     // Collapsible sections start collapsed; the map survives recomposition, keyed by section slot.
     val expanded = remember { mutableStateMapOf<Int, Boolean>() }
@@ -600,12 +600,8 @@ private fun FeedSections(
         val wantList = custom.listFor(page)
         val baseLayout = feedLayoutFor(layoutWidth)
         // Customization: List turns a wide grid into list rows; Cards turn a phone's rows into big cards.
-        val layout = if (baseLayout == FeedLayout.Grid && wantList && forceGridColumns == null) FeedLayout.WideList else baseLayout
-        val columns = when {
-            layout == FeedLayout.Grid -> gridColumnsFor(layoutWidth)
-            forceGridColumns != null -> forceGridColumns
-            else -> 1
-        }
+        val layout = if (baseLayout == FeedLayout.Grid && wantList) FeedLayout.WideList else baseLayout
+        val columns = if (layout == FeedLayout.Grid) gridColumnsFor(layoutWidth) else 1
         val cards = columns == 1 && !wantList && layout != FeedLayout.SquareList
         val homeRows = custom.homeRows && page == VideoPage.Home
         val wide = layout == FeedLayout.WideList
@@ -639,14 +635,20 @@ private fun FeedSections(
                         )
                     }
                 }
+                // A playlist-only section on the Profile page follows "Playlists in You" (grid or rows);
+                // every other section follows this page's own Cards / List choice.
+                val playlistSection = playlistsAsGrid != null && layout != FeedLayout.Grid && section.items.isNotEmpty() &&
+                    section.items.all { it.kind == YtFeedItem.KIND_PLAYLIST }
+                val sectionColumns = if (playlistSection && playlistsAsGrid == true) 2 else columns
+                val sectionCards = cards && sectionColumns == 1 && !playlistSection
                 feedSection(
                     section = section,
                     sectionIndex = index,
                     firstIndex = firstIndex,
                     moreFocus = moreFocus,
                     sectionFocus = sectionFocus.getOrPut(index) { LoadMoreFocus() },
-                    columns = columns,
-                    cards = cards,
+                    columns = sectionColumns,
+                    cards = sectionCards,
                     homeRows = homeRows,
                     metrics = metrics,
                     wide = wide,

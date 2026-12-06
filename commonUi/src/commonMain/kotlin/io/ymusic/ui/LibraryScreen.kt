@@ -740,7 +740,7 @@ private fun FoldersTab(
                 // sized — full-width when tight, splitting as the screen grows — and rendered as
                 // full-width weighted rows so they stay gap-free whatever the folder column count.
                 val layoutWidth = railStableWidth(maxWidth)
-                val asGrid = layoutWidth >= LibraryGridMinWidth
+                val asGrid = libraryAsGrid(layoutWidth >= LibraryGridMinWidth)
                 // Items ahead of the songs: the header, then one per folder.
                 val songsStart = 1 + sortedFolders.size
                 MultiSelectionEffects(songSelection, songIds) { index ->
@@ -1360,7 +1360,7 @@ private fun PlaylistsTab(
     ) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val layoutWidth = railStableWidth(maxWidth)
-            val asGrid = layoutWidth >= LibraryGridMinWidth
+            val asGrid = libraryAsGrid(layoutWidth >= LibraryGridMinWidth)
             if (selection != null) {
                 MultiSelectionEffects(selection, songIds) { index ->
                     if (asGrid) {
@@ -1807,7 +1807,7 @@ internal fun SongList(
         // Same min-width sizing as the Folders tab's songs: as many columns as keep each song
         // ≥ LibrarySongMinWidth, dropping to a single full-width column when that's all that fits.
         val layoutWidth = railStableWidth(maxWidth)
-        val asGrid = layoutWidth >= LibraryGridMinWidth
+        val asGrid = libraryAsGrid(layoutWidth >= LibraryGridMinWidth)
         if (selection != null) {
             MultiSelectionEffects(selection, songIds) { index ->
                 val item = index + if (header != null) 1 else 0
@@ -2132,7 +2132,7 @@ private fun GroupedList(
     TrackScroll { listState.canScrollBackward || gridState.canScrollBackward }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val layoutWidth = railStableWidth(maxWidth)
-        if (layoutWidth >= LibraryGridMinWidth) {
+        if (libraryAsGrid(layoutWidth >= LibraryGridMinWidth)) {
             LazyVerticalGrid(
                 columns = GridCells.Fixed(libraryGridColumns(layoutWidth)),
                 modifier = Modifier.fillMaxSize().itemList(),

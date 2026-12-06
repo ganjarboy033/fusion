@@ -359,7 +359,7 @@ fun FeedDetailScreen(
         FeedList(
             session.feed.pager,
             coordinator,
-            page = VideoPage.Library,
+            page = videoPageForFeed(session.url, session.title ?: ready?.pageHeader?.title),
             onOpen = onOpen,
             listState = session.feed.listState,
             onDeeplink = onDeeplink,

@@ -96,12 +96,58 @@ data class CustomizePrefs(
     val perPage: Map<String, Int> = emptyMap(),
     val downloadChip: Boolean = true,
 ) {
-    /** True when [page] shows videos as list rows (its own choice, else the app-wide one). */
-    fun listFor(page: VideoPage): Boolean {
-        val own = perPage[page.key] ?: -1
-        return if (own == -1) videoLayout == 1 else own == 1
+    /**
+     * THE getter every list renders through. A page's OWN choice (Cards / List) wins and never looks
+     * at Home or at the app-wide value; only "Same as all pages" (-1, or no entry) — and the pages
+     * that have no setting of their own ([VideoPage.Other]) — fall back to the app-wide value.
+     */
+    fun layoutFor(page: VideoPage): VideoLayoutMode {
+        val own = if (page == VideoPage.Other) FOLLOW else perPage[page.key] ?: FOLLOW
+        return when (own) {
+            LAYOUT_CARDS -> VideoLayoutMode.Cards
+            LAYOUT_LIST -> VideoLayoutMode.List
+            else -> if (videoLayout == LAYOUT_LIST) VideoLayoutMode.List else VideoLayoutMode.Cards
+        }
+    }
+
+    /** True when [page] shows videos as list rows. */
+    fun listFor(page: VideoPage): Boolean = layoutFor(page) == VideoLayoutMode.List
+
+    /** The page's own choice, or null when it follows the app-wide value. */
+    fun ownChoiceFor(page: VideoPage): VideoLayoutMode? = when (if (page == VideoPage.Other) FOLLOW else perPage[page.key] ?: FOLLOW) {
+        LAYOUT_CARDS -> VideoLayoutMode.Cards
+        LAYOUT_LIST -> VideoLayoutMode.List
+        else -> null
+    }
+
+    companion object {
+        const val FOLLOW = -1
+        const val LAYOUT_CARDS = 0
+        const val LAYOUT_LIST = 1
     }
 }
+
+enum class VideoLayoutMode { Cards, List }
+
+/**
+ * Which setting a generic feed page (History, Watch later, Liked, Subscriptions...) belongs to:
+ * playlist-like feeds use the "Playlists, Watch later and Liked" row, every other tab the
+ * "History, Downloads and other tabs" row.
+ */
+fun videoPageForFeed(url: String?, title: String?): VideoPage {
+    val key = (url.orEmpty() + " " + title.orEmpty()).lowercase()
+    val playlistLike = listOf("playlist", "watch_later", "watchlater", "watch later", "tonton nanti", "liked", "disukai", "vlwl", "vlll")
+    return if (playlistLike.any { it in key }) VideoPage.Playlists else VideoPage.Library
+}
+
+/** Local Pustaka (Downloads, Folders, Playlists): the page's explicit choice forces grid or list; unset keeps the responsive default. */
+@Composable
+internal fun libraryAsGrid(responsiveDefault: Boolean): Boolean =
+    when (LocalCustomize.current.ownChoiceFor(VideoPage.Library)) {
+        VideoLayoutMode.Cards -> true
+        VideoLayoutMode.List -> false
+        null -> responsiveDefault
+    }
 
 val LocalCustomize = staticCompositionLocalOf { CustomizePrefs() }
 

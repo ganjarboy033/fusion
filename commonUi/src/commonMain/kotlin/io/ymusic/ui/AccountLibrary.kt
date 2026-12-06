@@ -77,7 +77,7 @@ internal fun AccountLibraryScreen(
         session.pager,
         coordinator,
         page = VideoPage.Library,
-        forceGridColumns = if (LocalCustomize.current.playlistsAsList) null else 2,
+        playlistsAsGrid = !LocalCustomize.current.playlistsAsList,
         emptyMessage = stringResource(Res.string.account_library_empty),
         onOpen = onOpen,
         listState = session.listState,
