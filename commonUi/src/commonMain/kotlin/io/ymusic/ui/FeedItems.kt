@@ -671,6 +671,7 @@ val GRID_MENU_HIT = 32.dp
 /** YouTube's watch-progress bar along the thumbnail's bottom edge; nothing when unwatched. */
 @Composable
 internal fun WatchedBar(item: YtFeedItem, modifier: Modifier) {
+    if (!LocalCustomize.current.watchedLine) return
     val percent = item.watchedPercent ?: return
     Box(modifier.fillMaxWidth().height(3.dp).background(DesignColors.WatchedTrack)) {
         Box(Modifier.fillMaxWidth(percent / 100f).fillMaxHeight().background(DesignColors.WatchedFill))

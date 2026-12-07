@@ -40,7 +40,22 @@ import io.ymusic.settings.put
 import io.ymusic.ui.resources.Res
 import io.ymusic.ui.resources.cz_cards
 import io.ymusic.ui.resources.cz_customize_summary
+import io.ymusic.ui.resources.cz_badge_text
 import io.ymusic.ui.resources.cz_download_chip
+import io.ymusic.ui.resources.cz_fixed_nav
+import io.ymusic.ui.resources.cz_haptics
+import io.ymusic.ui.resources.cz_home_chips
+import io.ymusic.ui.resources.cz_progress_glow
+import io.ymusic.ui.resources.cz_tab_glow
+import io.ymusic.ui.resources.cz_watched_line
+import io.ymusic.ui.resources.cz_mini_default
+import io.ymusic.ui.resources.cz_mini_disabled
+import io.ymusic.ui.resources.cz_mini_minimal
+import io.ymusic.ui.resources.cz_mini_minimal2
+import io.ymusic.ui.resources.cz_mini_type
+import io.ymusic.ui.resources.cz_liquid_glass
+import io.ymusic.ui.resources.cz_tab_names
+import io.ymusic.ui.resources.cz_top_badge
 import io.ymusic.ui.resources.cz_effects
 import io.ymusic.ui.resources.cz_end
 import io.ymusic.ui.resources.cz_feed
@@ -95,6 +110,17 @@ data class CustomizePrefs(
     val videoLayout: Int = 0,
     val perPage: Map<String, Int> = emptyMap(),
     val downloadChip: Boolean = true,
+    val homeChips: Boolean = true,
+    val tabNames: Boolean = true,
+    val topBadge: Boolean = true,
+    val badgeText: String = "MAQYREN x YMUSIC",
+    val liquidGlass: Boolean = true,
+    val miniType: Int = 0,
+    val fixedNav: Boolean = true,
+    val progressGlow: Boolean = true,
+    val tabGlow: Boolean = true,
+    val watchedLine: Boolean = true,
+    val haptics: Boolean = true,
 ) {
     /**
      * THE getter every list renders through. A page's OWN choice (Cards / List) wins and never looks
@@ -159,11 +185,22 @@ fun rememberCustomizePrefs(graph: AppGraph): CustomizePrefs {
     val plist by remember(graph) { graph.settings.flow(AppSettings.playlistsAsList) }.collectAsStateWithLifecycle()
     val layout by remember(graph) { graph.settings.flow(AppSettings.videoLayout) }.collectAsStateWithLifecycle()
     val dl by remember(graph) { graph.settings.flow(AppSettings.downloadChip) }.collectAsStateWithLifecycle()
+    val chips by remember(graph) { graph.settings.flow(AppSettings.homeChips) }.collectAsStateWithLifecycle()
+    val names by remember(graph) { graph.settings.flow(AppSettings.tabNames) }.collectAsStateWithLifecycle()
+    val badge by remember(graph) { graph.settings.flow(AppSettings.topBadge) }.collectAsStateWithLifecycle()
+    val badgeText by remember(graph) { graph.settings.flow(AppSettings.badgeText) }.collectAsStateWithLifecycle()
+    val liquid by remember(graph) { graph.settings.flow(AppSettings.liquidGlass) }.collectAsStateWithLifecycle()
+    val miniType by remember(graph) { graph.settings.flow(AppSettings.miniType) }.collectAsStateWithLifecycle()
+    val fixedNav by remember(graph) { graph.settings.flow(AppSettings.fixedNav) }.collectAsStateWithLifecycle()
+    val progressGlow by remember(graph) { graph.settings.flow(AppSettings.progressGlow) }.collectAsStateWithLifecycle()
+    val tabGlow by remember(graph) { graph.settings.flow(AppSettings.tabGlow) }.collectAsStateWithLifecycle()
+    val watchedLine by remember(graph) { graph.settings.flow(AppSettings.watchedLine) }.collectAsStateWithLifecycle()
+    val haptics by remember(graph) { graph.settings.flow(AppSettings.haptics) }.collectAsStateWithLifecycle()
     val perPage = VideoPage.entries.filter { it != VideoPage.Other }.associate { p ->
         val v by remember(graph) { graph.settings.flow(AppSettings.videoLayoutPage(p.key)) }.collectAsStateWithLifecycle()
         p.key to v
     }
-    return CustomizePrefs(rows, shorts, frame, plist, layout, perPage, dl)
+    return CustomizePrefs(rows, shorts, frame, plist, layout, perPage, dl, chips, names, badge, badgeText, liquid, miniType.coerceIn(0, 3), fixedNav, progressGlow, tabGlow, watchedLine, haptics)
 }
 
 /**
@@ -250,6 +287,14 @@ fun CustomizationScreen(graph: AppGraph, onBack: () -> Unit) {
                 CzPage.Theme -> {
                     val theme by remember(graph) { graph.settings.flow(AppSettings.theme) }.collectAsStateWithLifecycle()
                     ThemeRow(theme) { v -> set { graph.settings.put(AppSettings.theme, v) } }
+                    val accent by remember(graph) { graph.settings.flow(AppSettings.themeAccent) }.collectAsStateWithLifecycle()
+                    AccentRow(
+                        current = accentColorOf(accent),
+                        onPick = { color ->
+                            val hex = accentHexOf(color).takeIf { it != accentHexOf(DefaultAccent) }.orEmpty()
+                            set { graph.settings.put(AppSettings.themeAccent, hex) }
+                        },
+                    )
                 }
                 CzPage.HomeLists -> {
                     Choice(Res.string.cz_home_layout, listOf(Res.string.cz_feed, Res.string.cz_rows), if (prefs.homeRows) 1 else 0) {
@@ -275,16 +320,38 @@ fun CustomizationScreen(graph: AppGraph, onBack: () -> Unit) {
                     }
                 }
                 CzPage.Watch -> {
+                    Choice(
+                        Res.string.cz_mini_type,
+                        listOf(Res.string.cz_mini_default, Res.string.cz_mini_minimal, Res.string.cz_mini_minimal2, Res.string.cz_mini_disabled),
+                        prefs.miniType,
+                    ) { set { graph.settings.put(AppSettings.miniType, it) } }
                     val wavy by remember(graph) { graph.settings.flow(AppSettings.wavySeekbar) }.collectAsStateWithLifecycle()
                     MaqyrenToggleRow(Res.string.settings_wavy_seekbar, wavy) { v -> set { graph.settings.put(AppSettings.wavySeekbar, v) } }
                 }
                 CzPage.Tabs -> {
+                    MaqyrenToggleRow(Res.string.cz_tab_glow, prefs.tabGlow) { v -> set { graph.settings.put(AppSettings.tabGlow, v) } }
+                    MaqyrenToggleRow(Res.string.cz_fixed_nav, prefs.fixedNav) { v -> set { graph.settings.put(AppSettings.fixedNav, v) } }
+                    MaqyrenToggleRow(Res.string.cz_home_chips, prefs.homeChips) { v -> set { graph.settings.put(AppSettings.homeChips, v) } }
+                    MaqyrenToggleRow(Res.string.cz_tab_names, prefs.tabNames) { v -> set { graph.settings.put(AppSettings.tabNames, v) } }
+                    MaqyrenToggleRow(Res.string.cz_top_badge, prefs.topBadge) { v -> set { graph.settings.put(AppSettings.topBadge, v) } }
+                    var badge by remember(prefs.badgeText) { mutableStateOf(prefs.badgeText) }
+                    androidx.compose.material3.OutlinedTextField(
+                        value = badge,
+                        onValueChange = { v -> badge = v.take(24); set { graph.settings.put(AppSettings.badgeText, badge) } },
+                        label = { Text(stringResource(Res.string.cz_badge_text)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = DesignSpacing.SettingsRowHorizontal, vertical = 8.dp),
+                    )
                     val glass by remember(graph) { graph.settings.flow(AppSettings.navGlassPercent) }.collectAsStateWithLifecycle()
                     val shrink by remember(graph) { graph.settings.flow(AppSettings.miniShrinkOnScroll) }.collectAsStateWithLifecycle()
                     MaqyrenSliderRow(Res.string.settings_nav_glass, glass) { v -> set { graph.settings.put(AppSettings.navGlassPercent, v) } }
                     MaqyrenToggleRow(Res.string.settings_mini_shrink, shrink) { v -> set { graph.settings.put(AppSettings.miniShrinkOnScroll, v) } }
                 }
                 CzPage.Effects -> {
+                    MaqyrenToggleRow(Res.string.cz_progress_glow, prefs.progressGlow) { v -> set { graph.settings.put(AppSettings.progressGlow, v) } }
+                    MaqyrenToggleRow(Res.string.cz_watched_line, prefs.watchedLine) { v -> set { graph.settings.put(AppSettings.watchedLine, v) } }
+                    MaqyrenToggleRow(Res.string.cz_haptics, prefs.haptics) { v -> set { graph.settings.put(AppSettings.haptics, v) } }
+                    MaqyrenToggleRow(Res.string.cz_liquid_glass, prefs.liquidGlass) { v -> set { graph.settings.put(AppSettings.liquidGlass, v) } }
                     MaqyrenToggleRow(Res.string.cz_download_chip, prefs.downloadChip) { v -> set { graph.settings.put(AppSettings.downloadChip, v) } }
                 }
             }

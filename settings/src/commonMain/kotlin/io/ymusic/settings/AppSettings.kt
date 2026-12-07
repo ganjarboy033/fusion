@@ -185,6 +185,21 @@ object AppSettings {
     fun videoLayoutPage(pageKey: String) = IntSetting("ui.videoLayout.$pageKey", -1)
     val downloadChip = BoolSetting("ui.downloadChip", true)
 
+    /** Customization > Tabs and bars / Effects (from MeeTube). */
+    val homeChips = BoolSetting("ui.homeChips", true)
+    val tabNames = BoolSetting("ui.tabNames", true)
+    val topBadge = BoolSetting("ui.topBadge", true)
+    val badgeText = StringSetting("ui.badgeText", "MAQYREN x YMUSIC")
+    val liquidGlass = BoolSetting("ui.liquidGlass", true)
+    /** 0 default, 1 minimal (compact capsule), 2 minimal 2 (no picture), 3 disabled (no mini player). */
+    val miniType = IntSetting("ui.miniType", 0)
+    /** On: the bottom bar always shows. Off: it hides while the page scrolls down. */
+    val fixedNav = BoolSetting("ui.fixedNav", true)
+    val progressGlow = BoolSetting("ui.progressGlow", true)
+    val tabGlow = BoolSetting("ui.tabGlow", true)
+    val watchedLine = BoolSetting("ui.watchedLine", true)
+    val haptics = BoolSetting("ui.haptics", true)
+
     /**
      * Whether anonymous crash reports may be sent. Default OFF — reporting must never start before
      * the user said yes in Settings.

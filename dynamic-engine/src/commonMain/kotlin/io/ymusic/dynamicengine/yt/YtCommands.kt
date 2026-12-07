@@ -52,8 +52,11 @@ suspend fun DynamicEngineManager.extractHomeFeed(
 suspend fun DynamicEngineManager.extractShortsFeed(
     continuation: String? = null,
     logger: Logger? = null,
-): YtFeedPage = feedCommand("yt/shorts", logger.cmd("extractShortsFeed", "continuation" to continuation.crumbToken())) { w ->
+    /** Which browse shelf a fresh load reads: FEshorts (default), FEwhat_to_watch, FEsubscriptions, FEhistory. */
+    browseId: String? = null,
+): YtFeedPage = feedCommand("yt/shorts", logger.cmd("extractShortsFeed", "continuation" to continuation.crumbToken(), "shelf" to browseId)) { w ->
     w.optionalField("continuation", continuation)
+    w.optionalField("browseId", browseId)
 }
 
 /**

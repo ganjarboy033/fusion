@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -299,6 +300,8 @@ fun MiniPlayer(
     modifier: Modifier = Modifier,
     /** Shrunk capsule (title + play/pause only) — set while the feed scrolls down. */
     compact: Boolean = false,
+    /** "Minimal 2": no picture tile — title, progress and play/pause only. */
+    slim: Boolean = false,
 ) {
     val status by coordinator.player.status.collectAsStateWithLifecycle()
     val progress by coordinator.player.progress.collectAsStateWithLifecycle()
@@ -330,7 +333,7 @@ fun MiniPlayer(
                 .clickable(onClick = onExpand),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            MiniArtTile(coordinator, item, surface, onExpand, Modifier.height(tileH).aspectRatio(16f / 9f), coverOnly = true)
+            if (!slim) MiniArtTile(coordinator, item, surface, onExpand, Modifier.height(tileH).aspectRatio(16f / 9f), coverOnly = true)
             Column(
                 Modifier.weight(1f)
                     .background(glassSurface())
@@ -420,6 +423,30 @@ internal fun MiniArtTile(
 
 @Composable
 internal fun MiniProgress(progress: () -> Progress, modifier: Modifier = Modifier) {
+    if (LocalCustomize.current.progressGlow) {
+        // A soft wider line under the real one: the glow (drawn past the 4 dp slot on purpose).
+        Box(modifier) {
+            LinearProgressIndicator(
+                progress = {
+                    val current = progress()
+                    if (current.durationMs > 0) current.positionMs.toFloat() / current.durationMs else 0f
+                },
+                modifier = Modifier.fillMaxWidth().wrapContentHeight(align = Alignment.CenterVertically, unbounded = true).height(10.dp).a11ySilent(),
+                color = DesignColors.Accent.copy(alpha = 0.3f),
+                trackColor = Color.Transparent,
+                strokeCap = StrokeCap.Butt,
+                drawStopIndicator = {},
+                gapSize = 0.dp,
+            )
+            MiniProgressLine(progress, Modifier.fillMaxSize())
+        }
+    } else {
+        MiniProgressLine(progress, modifier)
+    }
+}
+
+@Composable
+private fun MiniProgressLine(progress: () -> Progress, modifier: Modifier) {
     LinearProgressIndicator(
         progress = {
             val current = progress()

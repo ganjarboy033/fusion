@@ -104,7 +104,8 @@ onAccept(
   }),
 );
 
-// The Shorts feed: {"continuation"?}. A fresh load browses FEshorts (the signed-in Shorts shelf);
+// The Shorts feed: {"continuation"?, "browseId"?}. A fresh load browses the given shelf, FEshorts by
+// default (also FEwhat_to_watch / FEsubscriptions / FEhistory — Shorts ride in all of them);
 // continuations ride the page token. Anonymous sessions get an EMPTY page (the app falls back to
 // topic searches), never an error. Pattern borrowed from the ytx project's InnerTube.shorts().
 onAccept(
@@ -112,7 +113,10 @@ onAccept(
   commandHandler(async (src, out) => {
     const args = await src.readJsonObject();
     const fields: Record<string, unknown> = {};
-    if (!putIfString(fields, args, "continuation")) fields["browseId"] = "FEshorts";
+    if (!putIfString(fields, args, "continuation")) {
+      const shelf = args["browseId"];
+      fields["browseId"] = typeof shelf === "string" && shelf !== "" ? shelf : "FEshorts";
+    }
     const root = await innertubeJson("browse", fields, hostLogger(args, "yt/shorts"));
     await writePage(out, collectShortsPage(root));
   }),

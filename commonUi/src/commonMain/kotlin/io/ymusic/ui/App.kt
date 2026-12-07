@@ -90,6 +90,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -1337,16 +1338,17 @@ private fun AppRoot(
                                     val navVisible = !railWindow
                                     val miniInset = if (navVisible) with(LocalDensity.current) { miniHeightPx.toDp() } else 0.dp
                                     val shrinkEnabled by remember(graph) { graph.settings.flow(AppSettings.miniShrinkOnScroll) }.collectAsStateWithLifecycle()
-                                    var miniCompact by remember { mutableStateOf(false) }
-                                    val shrinkConnection = remember(shrinkEnabled) {
+                                    val custom = LocalCustomize.current
+                                    var scrolledDown by remember { mutableStateOf(false) }
+                                    val miniCompact = shrinkEnabled && scrolledDown
+                                    val shrinkConnection = remember {
                                         object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
                                             override fun onPreScroll(
                                                 available: androidx.compose.ui.geometry.Offset,
                                                 source: androidx.compose.ui.input.nestedscroll.NestedScrollSource,
                                             ): androidx.compose.ui.geometry.Offset {
-                                                if (!shrinkEnabled) { miniCompact = false }
-                                                else if (available.y < -6f) miniCompact = true
-                                                else if (available.y > 6f) miniCompact = false
+                                                if (available.y < -6f) scrolledDown = true
+                                                else if (available.y > 6f) scrolledDown = false
                                                 return androidx.compose.ui.geometry.Offset.Zero
                                             }
                                         }
@@ -1384,15 +1386,17 @@ private fun AppRoot(
                                                         MaqyrenNavTab.Profile -> onSection(AppSection.Settings)
                                                     }
                                                 },
-                                                miniVisible = hasTrack,
-                                                miniCompact = miniCompact,
+                                                miniVisible = hasTrack && custom.miniType != 3,
+                                                miniCompact = miniCompact || custom.miniType >= 1,
+                                                navVisible = custom.fixedNav || !scrolledDown,
                                                 mini = { compact ->
                                                     MiniPlayer(
                                                         coordinator,
                                                         // On the Shorts tab the picture lives in the Shorts card, not the mini tile.
-                                                        surface = if (needsSurface && !nowPlayingOpen && section != AppSection.Shorts) graph.playerSurface else null,
+                                                        surface = if (needsSurface && !nowPlayingOpen && section != AppSection.Shorts && custom.miniType != 2) graph.playerSurface else null,
                                                         onExpand = { graph.pip.nowPlayingOpen.value = true },
                                                         compact = compact,
+                                                        slim = custom.miniType == 2,
                                                     )
                                                 },
                                                 modifier = Modifier.align(Alignment.BottomCenter).onSizeChanged { miniHeightPx = it.height },
@@ -1557,14 +1561,32 @@ internal fun DiscoverTabRow(
                             .padding(vertical = 8.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        val glowColor = DesignColors.Accent
+                        val tabGlow = active && LocalCustomize.current.tabGlow
+                        Column(
+                            Modifier.then(
+                                if (tabGlow) {
+                                    Modifier.drawBehind {
+                                        drawCircle(
+                                            androidx.compose.ui.graphics.Brush.radialGradient(
+                                                listOf(glowColor.copy(alpha = 0.35f), Color.Transparent),
+                                                radius = 30.dp.toPx(),
+                                            ),
+                                        )
+                                    }
+                                } else {
+                                    Modifier
+                                },
+                            ),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
                             Icon(
                                 t.icon,
                                 null,
                                 Modifier.size(if (inline) 24.dp else 22.dp),
                                 tint = if (active) DesignColors.Accent else DesignColors.InkFaint,
                             )
-                            if (!inline) {
+                            if (!inline && LocalCustomize.current.tabNames) {
                                 Text(
                                     label,
                                     style = TextStyle(
@@ -1657,8 +1679,9 @@ private fun DiscoverFeed(
         // on every visit on a scope that dies with the tab instead of freezing the first read.
         val localScope = rememberCoroutineScope()
         var chipState by remember { mutableStateOf(HomeChip.All) }
-        val homeChip = if (tab == DiscoverTab.Home) chipState else HomeChip.All
-        val shortsOnHome = LocalCustomize.current.shortsOnHome
+        val customize = LocalCustomize.current
+        val homeChip = if (tab == DiscoverTab.Home && customize.homeChips) chipState else HomeChip.All
+        val shortsOnHome = customize.shortsOnHome
         val localFeed = tab == DiscoverTab.Recommended || tab == DiscoverTab.TopTracks
         // Cached per tab (and on the app scope): coming back to the tab — or back from
         // search / a detail page — shows the feed as it was, no reload. Re-keyed on loginEpoch so a
@@ -1734,7 +1757,7 @@ private fun DiscoverFeed(
             }
         CompositionLocalProvider(LocalRemoveFromTopTracks provides removeFromTopTracks) {
           Column(Modifier.fillMaxSize()) {
-            if (tab == DiscoverTab.Home) HomeChipRow(homeChip) { chipState = it }
+            if (tab == DiscoverTab.Home && customize.homeChips) HomeChipRow(homeChip) { chipState = it }
             Box(Modifier.weight(1f)) {
             FeedList(
                 session.pager,

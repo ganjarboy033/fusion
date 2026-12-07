@@ -106,7 +106,8 @@ fun MaqyrenBackdrop(theme: String, content: @Composable () -> Unit) {
 @Composable
 fun glassSurface(): Color {
     val p = DesignColors
-    return if (p.Accent in MaqyrenThemePrimaries) p.SurfaceDim.copy(alpha = LocalGlassAlpha.current) else p.SurfaceDim
+    val glass = LocalCustomize.current.liquidGlass
+    return if (p.Accent in MaqyrenThemePrimaries && glass) p.SurfaceDim.copy(alpha = LocalGlassAlpha.current) else p.SurfaceDim
 }
 
 internal val MaqyrenThemePrimaries = setOf(
@@ -121,10 +122,11 @@ fun isMaqyrenActive(): Boolean = DesignColors.Accent in MaqyrenThemePrimaries
 /** "✨ MAQYREN x YMUSIC" identity badge for the app bar; draws nothing outside the Maqyren themes. */
 @Composable
 fun MaqyrenBadge(modifier: Modifier = Modifier) {
-    if (!isMaqyrenActive()) return
+    val prefs = LocalCustomize.current
+    if (!isMaqyrenActive() || !prefs.topBadge) return
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(50)
     androidx.compose.material3.Text(
-        "\u2728 MAQYREN x YMUSIC",
+        "\u2728 " + prefs.badgeText.ifBlank { "MAQYREN x YMUSIC" },
         style = androidx.compose.ui.text.TextStyle(
             fontSize = 9.5.sp,
             fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,

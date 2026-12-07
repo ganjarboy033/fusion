@@ -49,6 +49,8 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -111,6 +113,8 @@ fun BottomNavWithMiniPlayer(
     miniCompact: Boolean,
     mini: @Composable (compact: Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    /** False while the page scrolls down with "Fixed nav bar" off: the bar slides away. */
+    navVisible: Boolean = true,
 ) {
     Column(
         modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 10.dp).padding(bottom = 8.dp),
@@ -121,19 +125,29 @@ fun BottomNavWithMiniPlayer(
             enter = fadeIn() + expandVertically(),
             exit = fadeOut() + shrinkVertically(),
         ) { mini(miniCompact) }
-        GlassNavBar(selected, onSelect)
+        AnimatedVisibility(
+            visible = navVisible,
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically(),
+        ) { GlassNavBar(selected, onSelect) }
     }
 }
 
 @Composable
 private fun GlassNavBar(selected: MaqyrenNavTab?, onSelect: (MaqyrenNavTab) -> Unit) {
+    val tap = rememberTap()
     val p = DesignColors
     val shape = RoundedCornerShape(30.dp)
-    val glow = Brush.linearGradient(listOf(Color.White.copy(alpha = 0.75f), p.Accent.copy(alpha = 0.55f), Color.White.copy(alpha = 0.2f)))
+    val liquid = LocalCustomize.current.liquidGlass
+    val glow = if (liquid) {
+        Brush.linearGradient(listOf(Color.White.copy(alpha = 0.75f), p.Accent.copy(alpha = 0.55f), Color.White.copy(alpha = 0.2f)))
+    } else {
+        Brush.linearGradient(listOf(p.Outline, p.Outline))
+    }
     Row(
         Modifier.fillMaxWidth()
             .clip(shape)
-            .background(p.SurfaceDim.copy(alpha = LocalGlassAlpha.current))
+            .background(if (liquid) p.SurfaceDim.copy(alpha = LocalGlassAlpha.current) else p.SurfaceDim)
             .border(1.dp, glow, shape)
             .padding(horizontal = 6.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -144,7 +158,7 @@ private fun GlassNavBar(selected: MaqyrenNavTab?, onSelect: (MaqyrenNavTab) -> U
             Column(
                 Modifier.weight(1f).clip(RoundedCornerShape(22.dp))
                     .then(if (on) Modifier.background(p.Accent.copy(alpha = 0.16f)) else Modifier)
-                    .clickable { onSelect(tab) }.padding(vertical = 6.dp),
+                    .clickable { tap(); onSelect(tab) }.padding(vertical = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Icon(tab.icon, null, tint = if (on) p.Accent else p.InkSecondary)
@@ -178,6 +192,7 @@ fun WavySeekBar(
     a11y: SliderA11y? = null,
 ) {
     val accent = DesignColors.Accent
+    val glow = LocalCustomize.current.progressGlow
     var scrubbing by remember { mutableStateOf<Float?>(null) }
     val phase by rememberInfiniteTransition().animateFloat(
         initialValue = 0f,
@@ -204,6 +219,7 @@ fun WavySeekBar(
                     path.lineTo(x, mid + amp * sin(phase + (x / waveLen) * 2f * PI.toFloat()))
                     x += 2f
                 }
+                if (glow) drawPath(path, accent.copy(alpha = 0.28f), style = Stroke(width = 9.dp.toPx(), cap = StrokeCap.Round))
                 drawPath(path, accent, style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round))
             }
         }
@@ -229,13 +245,14 @@ fun WavySeekBar(
 fun DownloadChip(item: YtFeedItem, modifier: Modifier = Modifier) {
     val launcher = LocalDownloadLauncher.current ?: return
     if (!LocalCustomize.current.downloadChip) return
+    val tap = rememberTap()
     if (item.kind != YtFeedItem.KIND_VIDEO || item.live) return
     val shape = RoundedCornerShape(50)
     Row(
         modifier.clip(shape)
             .background(Color.Black.copy(alpha = 0.45f))
             .border(1.dp, DesignColors.Accent.copy(alpha = 0.8f), shape)
-            .clickable { launcher.quickLaunch(item) }
+            .clickable { tap(); launcher.quickLaunch(item) }
             .padding(horizontal = 7.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -405,4 +422,12 @@ fun weaveShortsShelf(sections: List<io.ymusic.dynamicengine.yt.YtSection>, shelf
     } else {
         listOf(first, shelfSection) + sections.drop(1)
     }
+}
+
+/** A tap-feedback callback that honours the Haptics setting (a no-op when it is off). */
+@Composable
+fun rememberTap(): () -> Unit {
+    val feedback = LocalHapticFeedback.current
+    val on = LocalCustomize.current.haptics
+    return remember(feedback, on) { { if (on) feedback.performHapticFeedback(HapticFeedbackType.LongPress) } }
 }
