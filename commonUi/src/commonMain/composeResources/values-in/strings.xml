@@ -47,6 +47,15 @@
     <string name="nav_search">Cari</string>
     <string name="nav_library">Pustaka</string>
     <string name="nav_shorts">Shorts</string>
+    <string name="cz_shorts_style">Rak Shorts di Beranda</string>
+    <string name="cz_shorts_grid">Grid 2x2</string>
+    <string name="cz_shorts_hlist">Daftar horizontal</string>
+    <string name="cz_shorts_vlist">Daftar vertikal</string>
+    <string name="cz_show_nav">Bilah bawah</string>
+    <string name="cz_nav_compact">Bilah bawah ringkas (hanya ikon)</string>
+    <string name="cz_mini_floating">Mini player melayang (geser, sematkan ke tepi)</string>
+    <string name="shorts_download_advanced">Opsi</string>
+    <string name="cd_refresh_shorts">Muat ulang Shorts</string>
     <string name="cz_progress_glow">Cahaya progres</string>
     <string name="cz_tab_glow">Cahaya tab</string>
     <string name="cz_watched_line">Garis tonton di thumbnail</string>

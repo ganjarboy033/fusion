@@ -44,6 +44,13 @@ import io.ymusic.ui.resources.cz_badge_text
 import io.ymusic.ui.resources.cz_download_chip
 import io.ymusic.ui.resources.cz_fixed_nav
 import io.ymusic.ui.resources.cz_haptics
+import io.ymusic.ui.resources.cz_mini_floating
+import io.ymusic.ui.resources.cz_nav_compact
+import io.ymusic.ui.resources.cz_shorts_grid
+import io.ymusic.ui.resources.cz_shorts_hlist
+import io.ymusic.ui.resources.cz_shorts_style
+import io.ymusic.ui.resources.cz_shorts_vlist
+import io.ymusic.ui.resources.cz_show_nav
 import io.ymusic.ui.resources.cz_home_chips
 import io.ymusic.ui.resources.cz_progress_glow
 import io.ymusic.ui.resources.cz_tab_glow
@@ -121,6 +128,10 @@ data class CustomizePrefs(
     val tabGlow: Boolean = true,
     val watchedLine: Boolean = true,
     val haptics: Boolean = true,
+    val shortsShelfMode: Int = 0,
+    val showBottomNav: Boolean = true,
+    val navCompact: Boolean = false,
+    val miniFloating: Boolean = true,
 ) {
     /**
      * THE getter every list renders through. A page's OWN choice (Cards / List) wins and never looks
@@ -196,11 +207,15 @@ fun rememberCustomizePrefs(graph: AppGraph): CustomizePrefs {
     val tabGlow by remember(graph) { graph.settings.flow(AppSettings.tabGlow) }.collectAsStateWithLifecycle()
     val watchedLine by remember(graph) { graph.settings.flow(AppSettings.watchedLine) }.collectAsStateWithLifecycle()
     val haptics by remember(graph) { graph.settings.flow(AppSettings.haptics) }.collectAsStateWithLifecycle()
+    val shelfMode by remember(graph) { graph.settings.flow(AppSettings.shortsShelfMode) }.collectAsStateWithLifecycle()
+    val showNav by remember(graph) { graph.settings.flow(AppSettings.showBottomNav) }.collectAsStateWithLifecycle()
+    val navCompact by remember(graph) { graph.settings.flow(AppSettings.navCompact) }.collectAsStateWithLifecycle()
+    val miniFloating by remember(graph) { graph.settings.flow(AppSettings.miniFloating) }.collectAsStateWithLifecycle()
     val perPage = VideoPage.entries.filter { it != VideoPage.Other }.associate { p ->
         val v by remember(graph) { graph.settings.flow(AppSettings.videoLayoutPage(p.key)) }.collectAsStateWithLifecycle()
         p.key to v
     }
-    return CustomizePrefs(rows, shorts, frame, plist, layout, perPage, dl, chips, names, badge, badgeText, liquid, miniType.coerceIn(0, 3), fixedNav, progressGlow, tabGlow, watchedLine, haptics)
+    return CustomizePrefs(rows, shorts, frame, plist, layout, perPage, dl, chips, names, badge, badgeText, liquid, miniType.coerceIn(0, 3), fixedNav, progressGlow, tabGlow, watchedLine, haptics, shelfMode.coerceIn(0, 2), showNav, navCompact, miniFloating)
 }
 
 /**
@@ -302,6 +317,11 @@ fun CustomizationScreen(graph: AppGraph, onBack: () -> Unit) {
                     }
                     MaqyrenToggleRow(Res.string.cz_shorts_home, prefs.shortsOnHome) { v -> set { graph.settings.put(AppSettings.shortsOnHome, v) } }
                     Choice(
+                        Res.string.cz_shorts_style,
+                        listOf(Res.string.cz_shorts_grid, Res.string.cz_shorts_hlist, Res.string.cz_shorts_vlist),
+                        prefs.shortsShelfMode,
+                    ) { set { graph.settings.put(AppSettings.shortsShelfMode, it) } }
+                    Choice(
                         Res.string.cz_thumbnails,
                         listOf(Res.string.cz_orig, Res.string.cz_start, Res.string.cz_middle, Res.string.cz_end),
                         prefs.thumbFrame.coerceIn(0, 3),
@@ -320,6 +340,7 @@ fun CustomizationScreen(graph: AppGraph, onBack: () -> Unit) {
                     }
                 }
                 CzPage.Watch -> {
+                    MaqyrenToggleRow(Res.string.cz_mini_floating, prefs.miniFloating) { v -> set { graph.settings.put(AppSettings.miniFloating, v) } }
                     Choice(
                         Res.string.cz_mini_type,
                         listOf(Res.string.cz_mini_default, Res.string.cz_mini_minimal, Res.string.cz_mini_minimal2, Res.string.cz_mini_disabled),
@@ -329,6 +350,8 @@ fun CustomizationScreen(graph: AppGraph, onBack: () -> Unit) {
                     MaqyrenToggleRow(Res.string.settings_wavy_seekbar, wavy) { v -> set { graph.settings.put(AppSettings.wavySeekbar, v) } }
                 }
                 CzPage.Tabs -> {
+                    MaqyrenToggleRow(Res.string.cz_show_nav, prefs.showBottomNav) { v -> set { graph.settings.put(AppSettings.showBottomNav, v) } }
+                    MaqyrenToggleRow(Res.string.cz_nav_compact, prefs.navCompact) { v -> set { graph.settings.put(AppSettings.navCompact, v) } }
                     MaqyrenToggleRow(Res.string.cz_tab_glow, prefs.tabGlow) { v -> set { graph.settings.put(AppSettings.tabGlow, v) } }
                     MaqyrenToggleRow(Res.string.cz_fixed_nav, prefs.fixedNav) { v -> set { graph.settings.put(AppSettings.fixedNav, v) } }
                     MaqyrenToggleRow(Res.string.cz_home_chips, prefs.homeChips) { v -> set { graph.settings.put(AppSettings.homeChips, v) } }

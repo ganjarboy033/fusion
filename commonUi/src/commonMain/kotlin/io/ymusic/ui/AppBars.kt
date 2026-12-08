@@ -53,6 +53,7 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.FilterAlt
 import androidx.compose.material3.Icon
@@ -123,6 +124,7 @@ import io.ymusic.ui.resources.cd_clear
 import io.ymusic.ui.resources.cd_filter
 import io.ymusic.ui.resources.cd_menu
 import io.ymusic.ui.resources.cd_more_tabs
+import io.ymusic.ui.resources.cd_refresh_shorts
 import io.ymusic.ui.resources.cd_search
 import io.ymusic.ui.resources.cd_voice_search
 import io.ymusic.ui.resources.search_youtube
@@ -420,6 +422,8 @@ internal fun DesignAppBar(
     onSearch: (() -> Unit)?,
     titleReserveWidthOf: List<String> = emptyList(),
     inlineContent: (@Composable () -> Unit)? = null,
+    /** A manual reload button before the search icon (the Shorts tab uses it). */
+    onRefresh: (() -> Unit)? = null,
 ) {
     AppBarRow {
         if (onMenu != null) {
@@ -434,6 +438,9 @@ internal fun DesignAppBar(
             Box(Modifier.weight(1f))
         }
         MaqyrenBadge(Modifier.padding(end = 4.dp))
+        if (onRefresh != null) {
+            ActionIcon(Icons.Default.Refresh, stringResource(Res.string.cd_refresh_shorts), onClick = onRefresh)
+        }
         if (onSearch != null) {
             ActionIcon(Icons.Default.Search, stringResource(Res.string.cd_search), onClick = onSearch)
         }

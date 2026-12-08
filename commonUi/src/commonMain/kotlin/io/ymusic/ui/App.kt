@@ -413,6 +413,11 @@ private fun AppRoot(
         val snackbarHostState = remember { SnackbarHostState() }
         // Snackbars sit above the mini player, which is drawn deep in the shell.
         var miniHeightPx by remember { mutableIntStateOf(0) }
+        // Shorts feed state and the two player decks live up here so tab switches never reset them.
+        val shortsHub = remember(graph) { ShortsHub(graph) }
+        val dual = remember(coordinator) { DualPlayback(coordinator) }
+        val mainDock = remember { DockState() }
+        val shortsDock = remember { DockState() }
         val showSnackbar: (String) -> Unit = { message ->
             scope.launch {
                 snackbarHostState.currentSnackbarData?.dismiss()
@@ -1148,6 +1153,7 @@ private fun AppRoot(
                                                     ),
                                                     onMenu = if (railWindow) null else { { scope.launch { drawer.open() } } },
                                                     onSearch = sectionSearch,
+                                                    onRefresh = if (section == AppSection.Shorts) { { shortsHub.refresh() } } else null,
                                                     // Inline tabs sit right after the title, so the slot
                                                     // reserves the widest tab label — the tabs must not
                                                     // shift when switching tabs re-titles the bar.
@@ -1356,6 +1362,17 @@ private fun AppRoot(
                                     // A screen reader takes a row painted over by the bar as visible, focusing it without
                                     // scrolling and skipping its ⋮; with one on, the content ends above the bar instead.
                                     val contentEndsAboveMini = rememberTouchExplorationEnabled()
+                                    // One definition of the live mini player, used by the bottom stack and the floating decks.
+                                    val liveMini: @Composable (Boolean) -> Unit = { compact ->
+                                        MiniPlayer(
+                                            coordinator,
+                                            // On the Shorts tab the picture lives in the Shorts card, not the mini tile.
+                                            surface = if (needsSurface && !nowPlayingOpen && section != AppSection.Shorts && custom.miniType != 2) graph.playerSurface else null,
+                                            onExpand = { graph.pip.nowPlayingOpen.value = true },
+                                            compact = compact,
+                                            slim = custom.miniType == 2,
+                                        )
+                                    }
                                     Box(Modifier.fillMaxSize()) {
                                         Column(
                                             Modifier.fillMaxSize().padding(padding)
@@ -1386,21 +1403,25 @@ private fun AppRoot(
                                                         MaqyrenNavTab.Profile -> onSection(AppSection.Settings)
                                                     }
                                                 },
-                                                miniVisible = hasTrack && custom.miniType != 3,
+                                                miniVisible = hasTrack && custom.miniType != 3 && !custom.miniFloating,
                                                 miniCompact = miniCompact || custom.miniType >= 1,
-                                                navVisible = custom.fixedNav || !scrolledDown,
-                                                mini = { compact ->
-                                                    MiniPlayer(
-                                                        coordinator,
-                                                        // On the Shorts tab the picture lives in the Shorts card, not the mini tile.
-                                                        surface = if (needsSurface && !nowPlayingOpen && section != AppSection.Shorts && custom.miniType != 2) graph.playerSurface else null,
-                                                        onExpand = { graph.pip.nowPlayingOpen.value = true },
-                                                        compact = compact,
-                                                        slim = custom.miniType == 2,
-                                                    )
-                                                },
+                                                navVisible = custom.showBottomNav && (custom.fixedNav || !scrolledDown),
+                                                compactNav = custom.navCompact,
+                                                mini = liveMini,
                                                 modifier = Modifier.align(Alignment.BottomCenter).onSizeChanged { miniHeightPx = it.height },
                                             )
+                                            // Floating mode: the Main and Shorts mini players are free-standing decks
+                                            // over the content, draggable and dockable to either edge.
+                                            if (custom.miniFloating && custom.miniType != 3) {
+                                                FloatingMinis(
+                                                    dual = dual,
+                                                    onShortsTab = section == AppSection.Shorts,
+                                                    bottomInsetPx = miniHeightPx,
+                                                    mainDock = mainDock,
+                                                    shortsDock = shortsDock,
+                                                    liveMini = { liveMini(miniCompact || custom.miniType >= 1) },
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -1426,6 +1447,8 @@ private fun AppRoot(
                 LocalSnackbar provides showSnackbar,
                 LocalScanController provides scanController,
                 LocalDownloadLauncher provides downloadLauncher,
+                LocalShortsHub provides shortsHub,
+                LocalDualPlayback provides dual,
                 LocalAvailableOffline provides availableOffline,
                 LocalYtPlaylistActions provides ytPlaylistActions,
                 LocalCaptchaResolver provides captchaResolver,

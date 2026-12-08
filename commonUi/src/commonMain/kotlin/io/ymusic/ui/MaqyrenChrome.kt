@@ -16,6 +16,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.lazy.items as lazyItems
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -113,8 +114,10 @@ fun BottomNavWithMiniPlayer(
     miniCompact: Boolean,
     mini: @Composable (compact: Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    /** False while the page scrolls down with "Fixed nav bar" off: the bar slides away. */
+    /** False while the page scrolls down with "Fixed nav bar" off, or when the bar is switched off: it slides away. */
     navVisible: Boolean = true,
+    /** Icons only, tighter. */
+    compactNav: Boolean = false,
 ) {
     Column(
         modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 10.dp).padding(bottom = 8.dp),
@@ -129,12 +132,12 @@ fun BottomNavWithMiniPlayer(
             visible = navVisible,
             enter = fadeIn() + expandVertically(),
             exit = fadeOut() + shrinkVertically(),
-        ) { GlassNavBar(selected, onSelect) }
+        ) { GlassNavBar(selected, onSelect, compactNav) }
     }
 }
 
 @Composable
-private fun GlassNavBar(selected: MaqyrenNavTab?, onSelect: (MaqyrenNavTab) -> Unit) {
+private fun GlassNavBar(selected: MaqyrenNavTab?, onSelect: (MaqyrenNavTab) -> Unit, compact: Boolean) {
     val tap = rememberTap()
     val p = DesignColors
     val shape = RoundedCornerShape(30.dp)
@@ -149,7 +152,7 @@ private fun GlassNavBar(selected: MaqyrenNavTab?, onSelect: (MaqyrenNavTab) -> U
             .clip(shape)
             .background(if (liquid) p.SurfaceDim.copy(alpha = LocalGlassAlpha.current) else p.SurfaceDim)
             .border(1.dp, glow, shape)
-            .padding(horizontal = 6.dp, vertical = 6.dp),
+            .padding(horizontal = 6.dp, vertical = if (compact) 3.dp else 6.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -158,15 +161,17 @@ private fun GlassNavBar(selected: MaqyrenNavTab?, onSelect: (MaqyrenNavTab) -> U
             Column(
                 Modifier.weight(1f).clip(RoundedCornerShape(22.dp))
                     .then(if (on) Modifier.background(p.Accent.copy(alpha = 0.16f)) else Modifier)
-                    .clickable { tap(); onSelect(tab) }.padding(vertical = 6.dp),
+                    .clickable { tap(); onSelect(tab) }.padding(vertical = if (compact) 8.dp else 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Icon(tab.icon, null, tint = if (on) p.Accent else p.InkSecondary)
-                Text(
-                    stringResource(tab.label),
-                    style = TextStyle(fontSize = 10.5.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, color = if (on) p.Accent else p.InkSecondary),
-                    maxLines = 1,
-                )
+                if (!compact) {
+                    Text(
+                        stringResource(tab.label),
+                        style = TextStyle(fontSize = 10.5.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, color = if (on) p.Accent else p.InkSecondary),
+                        maxLines = 1,
+                    )
+                }
             }
         }
     }
@@ -356,10 +361,24 @@ fun ShortsChipRow(selected: ShortsChip, onSelect: (ShortsChip) -> Unit) {
     }
 }
 
-/** Home's Shorts shelf: header + "see all" (opens the Shorts tab) over a 2-column grid of portrait cards. */
+/**
+ * Home's Shorts shelf in the chosen style — a 2x2 grid, a horizontal list or a vertical list. A tap
+ * promotes that Short to the top of the Shorts feed (already loaded Shorts stay as they are) and opens
+ * the Shorts tab, which plays it; "see all" just opens the tab.
+ */
 @Composable
 fun ShortsShelf(items: List<YtFeedItem>, onOpen: ((YtFeedItem) -> Unit)?) {
     val goTo = LocalNavigateToSection.current
+    val hub = LocalShortsHub.current
+    val mode = LocalCustomize.current.shortsShelfMode
+    val open: (YtFeedItem) -> Unit = { item ->
+        if (hub != null) {
+            hub.promote(item)
+            goTo(AppSection.Shorts)
+        } else {
+            onOpen?.invoke(item)
+        }
+    }
     Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(MaqyrenNavTab.Shorts.icon, null, tint = DesignColors.Accent)
@@ -374,20 +393,54 @@ fun ShortsShelf(items: List<YtFeedItem>, onOpen: ((YtFeedItem) -> Unit)?) {
                 modifier = Modifier.clip(RoundedCornerShape(50)).clickable { goTo(AppSection.Shorts) }.padding(horizontal = 8.dp, vertical = 4.dp),
             )
         }
-        items.take(4).chunked(2).forEach { row ->
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                row.forEach { ShortsShelfCard(it, onOpen, Modifier.weight(1f)) }
-                if (row.size < 2) Spacer(Modifier.weight(1f))
+        when (mode) {
+            1 -> androidx.compose.foundation.lazy.LazyRow(
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                val row = items.take(8)
+                lazyItems(row.size, key = { row[it].id }) { i ->
+                    ShortsShelfCard(row[i], open, Modifier.width(136.dp), ratio = 0.56f)
+                }
+            }
+            2 -> items.take(4).forEach { ShortsShelfRow(it, open) }
+            else -> items.take(4).chunked(2).forEach { row ->
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { ShortsShelfCard(it, open, Modifier.weight(1f)) }
+                    if (row.size < 2) Spacer(Modifier.weight(1f))
+                }
             }
         }
     }
 }
 
 @Composable
-private fun ShortsShelfCard(item: YtFeedItem, onOpen: ((YtFeedItem) -> Unit)?, modifier: Modifier) {
+private fun ShortsShelfRow(item: YtFeedItem, onOpen: (YtFeedItem) -> Unit) {
+    val shape = RoundedCornerShape(12.dp)
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).clip(shape).clickable { onOpen(item) },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.width(60.dp).aspectRatio(0.6f).clip(shape).background(Color.Black)) { ThumbImage(item.thumbs, shape) {} }
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            Text(
+                item.title,
+                style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = DesignColors.Ink),
+                maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            )
+            item.channelTitle?.let {
+                Text(it, style = TextStyle(fontSize = 12.sp, color = DesignColors.InkSecondary), maxLines = 1)
+            }
+        }
+        DownloadChip(item)
+    }
+}
+
+@Composable
+private fun ShortsShelfCard(item: YtFeedItem, onOpen: ((YtFeedItem) -> Unit)?, modifier: Modifier, ratio: Float = 0.72f) {
     val shape = RoundedCornerShape(16.dp)
     Box(
-        modifier.aspectRatio(0.72f).clip(shape).background(Color.Black)
+        modifier.aspectRatio(ratio).clip(shape).background(Color.Black)
             .border(1.dp, DesignColors.Accent.copy(alpha = 0.3f), shape)
             .clickable { onOpen?.invoke(item) },
     ) {
@@ -414,7 +467,7 @@ private fun ShortsShelfCard(item: YtFeedItem, onOpen: ((YtFeedItem) -> Unit)?, m
  */
 fun weaveShortsShelf(sections: List<io.ymusic.dynamicengine.yt.YtSection>, shelf: List<YtFeedItem>): List<io.ymusic.dynamicengine.yt.YtSection> {
     if (shelf.size < 2 || sections.isEmpty()) return sections
-    val shelfSection = io.ymusic.dynamicengine.yt.YtSection(layout = io.ymusic.dynamicengine.yt.YtSection.LAYOUT_SHORTS, items = shelf.take(4))
+    val shelfSection = io.ymusic.dynamicengine.yt.YtSection(layout = io.ymusic.dynamicengine.yt.YtSection.LAYOUT_SHORTS, items = shelf.take(8))
     val first = sections.first()
     val at = 4
     return if (first.items.size > at + 2) {

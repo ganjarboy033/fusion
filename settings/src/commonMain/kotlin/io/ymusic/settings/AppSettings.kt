@@ -200,6 +200,14 @@ object AppSettings {
     val watchedLine = BoolSetting("ui.watchedLine", true)
     val haptics = BoolSetting("ui.haptics", true)
 
+    /** Home Shorts shelf: 0 grid 2x2, 1 horizontal list, 2 vertical list (on/off is [shortsOnHome]). */
+    val shortsShelfMode = IntSetting("ui.shortsShelfMode", 0)
+    val showBottomNav = BoolSetting("ui.showBottomNav", true)
+    /** Bottom bar as icons only, tighter. */
+    val navCompact = BoolSetting("ui.navCompact", false)
+    /** Mini players float freely (draggable, edge-docking) instead of sitting above the bottom bar. */
+    val miniFloating = BoolSetting("ui.miniFloating", true)
+
     /**
      * Whether anonymous crash reports may be sent. Default OFF — reporting must never start before
      * the user said yes in Settings.
