@@ -29,6 +29,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -398,9 +399,9 @@ fun ShortsShelf(items: List<YtFeedItem>, onOpen: ((YtFeedItem) -> Unit)?) {
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                val row = items.take(8)
-                lazyItems(row.size, key = { row[it].id }) { i ->
-                    ShortsShelfCard(row[i], open, Modifier.width(136.dp), ratio = 0.56f)
+                // The List overload (the Int-count one is a member and is not reachable through the alias).
+                lazyItems(items.take(8), key = { it.id }) { short ->
+                    ShortsShelfCard(short, open, Modifier.width(136.dp), ratio = 0.56f)
                 }
             }
             2 -> items.take(4).forEach { ShortsShelfRow(it, open) }
