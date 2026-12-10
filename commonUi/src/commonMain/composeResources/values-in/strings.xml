@@ -47,6 +47,8 @@
     <string name="nav_search">Cari</string>
     <string name="nav_library">Pustaka</string>
     <string name="nav_shorts">Shorts</string>
+    <string name="cz_nexora_title">Tema Nexora (39)</string>
+    <string name="cz_nexora_mode">Mode untuk tema Nexora</string>
     <string name="cz_shorts_style">Rak Shorts di Beranda</string>
     <string name="cz_shorts_grid">Grid 2x2</string>
     <string name="cz_shorts_hlist">Daftar horizontal</string>

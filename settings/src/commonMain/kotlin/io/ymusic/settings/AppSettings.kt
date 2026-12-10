@@ -207,6 +207,8 @@ object AppSettings {
     val navCompact = BoolSetting("ui.navCompact", false)
     /** Mini players float freely (draggable, edge-docking) instead of sitting above the bottom bar. */
     val miniFloating = BoolSetting("ui.miniFloating", true)
+    /** Light / dark for the Nexora themes: 0 follow the system, 1 light, 2 dark. */
+    val nexoraMode = IntSetting("ui.nexoraMode", 0)
 
     /**
      * Whether anonymous crash reports may be sent. Default OFF — reporting must never start before

@@ -185,6 +185,7 @@ fun designPaletteFor(theme: String, systemDark: Boolean, accentHex: String = "")
     maqyrenPaletteFor(theme)?.let { p ->
         return if (accentHex.isBlank()) p else p.copy(Accent = accentColorOf(accentHex))
     }
+    nexoraPaletteFor(theme, systemDark, accentHex)?.let { return it }
     val base = when {
         theme == "amoled" -> AmoledDesignColors
         isDarkTheme(theme, systemDark) -> DarkDesignColors

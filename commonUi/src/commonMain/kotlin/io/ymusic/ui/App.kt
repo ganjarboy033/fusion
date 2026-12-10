@@ -244,7 +244,15 @@ fun App(
     val tag by graph.uiLanguage.collectAsStateWithLifecycle()
     val themePref by remember(graph) { graph.settings.flow(AppSettings.theme) }.collectAsStateWithLifecycle()
     val accentPref by remember(graph) { graph.settings.flow(AppSettings.themeAccent) }.collectAsStateWithLifecycle()
-    val palette = designPaletteFor(themePref, androidx.compose.foundation.isSystemInDarkTheme(), accentPref)
+    val nexoraModePref by remember(graph) { graph.settings.flow(AppSettings.nexoraMode) }.collectAsStateWithLifecycle()
+    val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
+    // Nexora themes have a light and a dark palette; their own Mode setting decides (default: follow the system).
+    val effectiveDark = if (isNexoraTheme(themePref)) {
+        when (nexoraModePref) { 1 -> false; 2 -> true; else -> systemDark }
+    } else {
+        systemDark
+    }
+    val palette = designPaletteFor(themePref, effectiveDark, accentPref)
     val wavyPref by remember(graph) { graph.settings.flow(AppSettings.wavySeekbar) }.collectAsStateWithLifecycle()
     val glassPref by remember(graph) { graph.settings.flow(AppSettings.navGlassPercent) }.collectAsStateWithLifecycle()
     val customizePrefs = rememberCustomizePrefs(graph)
@@ -266,6 +274,7 @@ fun App(
                     LocalUriHandler provides uriHandler,
                     LocalWavySeekbar provides wavyPref,
                     LocalCustomize provides customizePrefs,
+                    LocalGlassTheme provides (isMaqyrenTheme(themePref) || isNexoraTheme(themePref)),
                     LocalGlassAlpha provides (glassPref / 100f).coerceIn(0.3f, 1f),
                 ) {
                     AppRoot(graph, section, catalogue, uriFailures = uriHandler.failures, onSection = { section = it })

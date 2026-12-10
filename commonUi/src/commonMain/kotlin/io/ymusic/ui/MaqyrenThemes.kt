@@ -107,7 +107,7 @@ fun MaqyrenBackdrop(theme: String, content: @Composable () -> Unit) {
 fun glassSurface(): Color {
     val p = DesignColors
     val glass = LocalCustomize.current.liquidGlass
-    return if (p.Accent in MaqyrenThemePrimaries && glass) p.SurfaceDim.copy(alpha = LocalGlassAlpha.current) else p.SurfaceDim
+    return if (LocalGlassTheme.current && glass) p.SurfaceDim.copy(alpha = LocalGlassAlpha.current) else p.SurfaceDim
 }
 
 internal val MaqyrenThemePrimaries = setOf(
@@ -117,7 +117,7 @@ internal val MaqyrenThemePrimaries = setOf(
 
 /** True while one of the four Maqyren themes is active (they are the only palettes with these accents). */
 @Composable
-fun isMaqyrenActive(): Boolean = DesignColors.Accent in MaqyrenThemePrimaries
+fun isMaqyrenActive(): Boolean = LocalGlassTheme.current
 
 /** "✨ MAQYREN x YMUSIC" identity badge for the app bar; draws nothing outside the Maqyren themes. */
 @Composable

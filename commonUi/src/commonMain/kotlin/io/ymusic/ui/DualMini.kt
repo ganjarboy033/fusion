@@ -190,6 +190,9 @@ class DockState {
     var x by mutableStateOf(Float.NaN)
     var y by mutableStateOf(Float.NaN)
     var side by mutableStateOf(0)
+
+    /** True once the user dragged it: until then the default spot is recomputed whenever sizes change. */
+    var moved by mutableStateOf(false)
 }
 
 /**
@@ -213,8 +216,10 @@ internal fun FloatingDock(
     var size by remember { mutableStateOf(IntSize.Zero) }
     val docked = state.side != 0
 
-    LaunchedEffect(host, full) {
-        if (state.x.isNaN() && host != IntSize.Zero && full.width > 0 && full.height > 0) {
+    // The default spot (centered, just above the bottom bar) follows size changes until the first drag, so a
+    // first measure taken before the layout settled can never leave the mini player stranded at the top.
+    LaunchedEffect(host, full, bottomInsetPx) {
+        if (!state.moved && host != IntSize.Zero && full.width > 0 && full.height > 0) {
             state.x = (host.width - full.width) / 2f
             state.y = (host.height - bottomInsetPx - (full.height + gap) * (level + 1)).toFloat().coerceAtLeast(0f)
         }
@@ -226,6 +231,7 @@ internal fun FloatingDock(
         val w = if (full.width > 0) full.width else tabW
         state.x = if (state.side < 0) gap.toFloat() else (host.width - w - gap).toFloat()
         state.side = 0
+        state.moved = true
     }
 
     Box(
@@ -248,6 +254,7 @@ internal fun FloatingDock(
             }
             .pointerInput(docked, host) {
                 detectDragGestures(
+                    onDragStart = { state.moved = true },
                     onDragEnd = {
                         if (!docked) {
                             val w = full.width.toFloat()

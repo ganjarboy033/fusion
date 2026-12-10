@@ -44,6 +44,11 @@ import io.ymusic.ui.resources.cz_badge_text
 import io.ymusic.ui.resources.cz_download_chip
 import io.ymusic.ui.resources.cz_fixed_nav
 import io.ymusic.ui.resources.cz_haptics
+import io.ymusic.ui.resources.cz_nexora_mode
+import io.ymusic.ui.resources.cz_nexora_title
+import io.ymusic.ui.resources.settings_theme_dark
+import io.ymusic.ui.resources.settings_theme_light
+import io.ymusic.ui.resources.settings_theme_system
 import io.ymusic.ui.resources.cz_mini_floating
 import io.ymusic.ui.resources.cz_nav_compact
 import io.ymusic.ui.resources.cz_shorts_grid
@@ -302,6 +307,18 @@ fun CustomizationScreen(graph: AppGraph, onBack: () -> Unit) {
                 CzPage.Theme -> {
                     val theme by remember(graph) { graph.settings.flow(AppSettings.theme) }.collectAsStateWithLifecycle()
                     ThemeRow(theme) { v -> set { graph.settings.put(AppSettings.theme, v) } }
+                    Text(
+                        stringResource(Res.string.cz_nexora_title),
+                        style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = DesignColors.Ink),
+                        modifier = Modifier.padding(horizontal = DesignSpacing.SettingsRowHorizontal, vertical = 10.dp),
+                    )
+                    NexoraThemePicker(theme) { v -> set { graph.settings.put(AppSettings.theme, v) } }
+                    val nxMode by remember(graph) { graph.settings.flow(AppSettings.nexoraMode) }.collectAsStateWithLifecycle()
+                    Choice(
+                        Res.string.cz_nexora_mode,
+                        listOf(Res.string.settings_theme_system, Res.string.settings_theme_light, Res.string.settings_theme_dark),
+                        nxMode.coerceIn(0, 2),
+                    ) { set { graph.settings.put(AppSettings.nexoraMode, it) } }
                     val accent by remember(graph) { graph.settings.flow(AppSettings.themeAccent) }.collectAsStateWithLifecycle()
                     AccentRow(
                         current = accentColorOf(accent),
