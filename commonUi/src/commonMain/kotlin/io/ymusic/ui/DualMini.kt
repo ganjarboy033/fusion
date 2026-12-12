@@ -193,6 +193,9 @@ class DockState {
 
     /** True once the user dragged it: until then the default spot is recomputed whenever sizes change. */
     var moved by mutableStateOf(false)
+
+    /** The mini player is folded into a draggable bubble (floating mode). */
+    var bubble by mutableStateOf(false)
 }
 
 /**
@@ -206,6 +209,9 @@ internal fun FloatingDock(
     bottomInsetPx: Int,
     level: Int,
     tabIcon: ImageVector,
+    /** Show [bubble] instead of [content] (folded, or the bubble model is selected). */
+    asBubble: Boolean = false,
+    bubble: @Composable () -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     val density = LocalDensity.current
@@ -286,6 +292,8 @@ internal fun FloatingDock(
                     .clickable { undock() },
                 contentAlignment = Alignment.Center,
             ) { Icon(tabIcon, null, tint = DesignColors.Accent, modifier = Modifier.size(22.dp)) }
+        } else if (asBubble) {
+            bubble()
         } else {
             Box(Modifier.width(with(density) { (host.width.coerceAtLeast(1) - 2 * gap).coerceAtMost(330.dp.roundToPx()).toDp() })) { content() }
         }
@@ -300,7 +308,11 @@ internal fun FloatingMinis(
     bottomInsetPx: Int,
     mainDock: DockState,
     shortsDock: DockState,
-    liveMini: @Composable () -> Unit,
+    /** 0 capsule · 1 rounded box · 2 flat bar · 3 bubble (always a bubble). */
+    miniStyle: Int,
+    onExpand: () -> Unit,
+    /** The live mini player; the argument folds it into a bubble. */
+    liveMini: @Composable (onMinimize: () -> Unit) -> Unit,
 ) {
     val queue by dual.coordinator.player.queue.collectAsStateWithLifecycle()
     val hasLive = queue.currentItem != null
@@ -311,14 +323,34 @@ internal fun FloatingMinis(
     var host by remember { mutableStateOf(IntSize.Zero) }
     Box(Modifier.fillMaxSize().onSizeChanged { host = it }) {
         if (showMain) {
-            FloatingDock(mainDock, host, bottomInsetPx, level = 0, tabIcon = Icons.Filled.PlayArrow) {
-                if (dual.active == DualPlayback.Slot.Main || mainSnap == null) liveMini()
+            FloatingDock(
+                mainDock, host, bottomInsetPx, level = 0, tabIcon = Icons.Filled.PlayArrow,
+                asBubble = mainDock.bubble || miniStyle == 3,
+                bubble = {
+                    if (dual.active == DualPlayback.Slot.Main || mainSnap == null) {
+                        LiveBubble(dual.coordinator, onTap = { if (miniStyle == 3) onExpand() else mainDock.bubble = false }, onOpen = onExpand)
+                    } else {
+                        SnapshotBubble(mainSnap) { dual.swapTo(DualPlayback.Slot.Main) }
+                    }
+                },
+            ) {
+                if (dual.active == DualPlayback.Slot.Main || mainSnap == null) liveMini { mainDock.bubble = true }
                 else SnapshotMini(dual.coordinator, mainSnap) { dual.swapTo(DualPlayback.Slot.Main) }
             }
         }
         if (showShorts) {
-            FloatingDock(shortsDock, host, bottomInsetPx, level = 1, tabIcon = Icons.Outlined.SmartDisplay) {
-                if (dual.active == DualPlayback.Slot.Shorts || shortsSnap == null) liveMini()
+            FloatingDock(
+                shortsDock, host, bottomInsetPx, level = 1, tabIcon = Icons.Outlined.SmartDisplay,
+                asBubble = shortsDock.bubble || miniStyle == 3,
+                bubble = {
+                    if (dual.active == DualPlayback.Slot.Shorts || shortsSnap == null) {
+                        LiveBubble(dual.coordinator, onTap = { if (miniStyle == 3) onExpand() else shortsDock.bubble = false }, onOpen = onExpand)
+                    } else {
+                        SnapshotBubble(shortsSnap) { dual.swapTo(DualPlayback.Slot.Shorts) }
+                    }
+                },
+            ) {
+                if (dual.active == DualPlayback.Slot.Shorts || shortsSnap == null) liveMini { shortsDock.bubble = true }
                 else SnapshotMini(dual.coordinator, shortsSnap) { dual.swapTo(DualPlayback.Slot.Shorts) }
             }
         }

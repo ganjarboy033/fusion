@@ -24,6 +24,16 @@ class PipCoordinator(
     val fullscreenRequested = MutableStateFlow(false)
     val inPip = MutableStateFlow(false)
 
+    /**
+     * Bumped to ask Now Playing to leave full screen: when the user expands the PiP window the app comes back
+     * on the normal player (video + queue), not the bare full-screen video; and Back from full screen steps
+     * out of full screen instead of closing the player.
+     */
+    val leaveFullscreen = MutableStateFlow(0)
+
+    /** Whether playback was running when PiP started; it is resumed if the expand briefly paused it. */
+    private var playingBeforePip = false
+
     /** True while AudioOnly is forced for background — not the user's choice, so never persisted. */
     val demotedToAudioOnly = MutableStateFlow(false)
 
@@ -61,12 +71,17 @@ class PipCoordinator(
 
     fun onPipStarted() {
         inPip.value = true
+        playingBeforePip = isPlaying(player.status.value, player.queue.value)
     }
 
     fun onPipStopped(appInForeground: Boolean) {
         inPip.value = false
         if (appInForeground) {
             onEnterForeground()
+            leaveFullscreen.value = leaveFullscreen.value + 1
+            // Some ROMs report the activity stopped for a moment while the PiP window expands; whatever paused
+            // the player then must not leave the song or video stopped.
+            if (playingBeforePip && !isPlaying(player.status.value, player.queue.value)) player.play()
             return
         }
         // X-close: pause so audio does not keep going in the background. AudioOnly so a

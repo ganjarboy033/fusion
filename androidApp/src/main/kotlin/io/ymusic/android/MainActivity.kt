@@ -11,6 +11,8 @@ import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.OpenableColumns
 import android.provider.Settings
 import android.speech.RecognizerIntent
@@ -107,6 +109,11 @@ class MainActivity : FragmentActivity() {
     private var appGraph: AppGraph? = null
     /** PiP just ended; [onResume] means expand-to-full, [onStop] means the user closed PiP. */
     private var pipExitPending = false
+
+    /** X-close of the PiP window is confirmed only after a short wait: an expand stops the activity for a moment on
+     *  some ROMs (MIUI) and must not be mistaken for a close, which would pause the song or video. */
+    private val pipCloseHandler = Handler(Looper.getMainLooper())
+    private var pipCloseRunnable: Runnable? = null
 
     // Some ROMs declare FEATURE_PICTURE_IN_PICTURE yet the system rejects every PiP call; flipped off on the first rejection.
     private var pipSupported = false
@@ -699,7 +706,8 @@ class MainActivity : FragmentActivity() {
         (application as YMusicApplication).resumedActivity = WeakReference(this)
         val g = appGraph
         (g?.updates as? AndroidAppUpdates)?.onResume()
-        if (pipExitPending) {
+        val cancelledClose = pipCloseRunnable?.let { pipCloseHandler.removeCallbacks(it); pipCloseRunnable = null; true } == true
+        if (pipExitPending || cancelledClose) {
             pipExitPending = false
             g?.pip?.onPipStopped(appInForeground = true)
         } else {
@@ -728,7 +736,12 @@ class MainActivity : FragmentActivity() {
         if (inPip) return
         if (pipExitPending) {
             pipExitPending = false
-            g.pip.onPipStopped(appInForeground = false)
+            val close = Runnable {
+                pipCloseRunnable = null
+                g.pip.onPipStopped(appInForeground = false)
+            }
+            pipCloseRunnable = close
+            pipCloseHandler.postDelayed(close, 900L)
         } else {
             g.pip.onLeaveWithoutPip()
         }

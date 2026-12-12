@@ -44,6 +44,12 @@ import io.ymusic.ui.resources.cz_badge_text
 import io.ymusic.ui.resources.cz_download_chip
 import io.ymusic.ui.resources.cz_fixed_nav
 import io.ymusic.ui.resources.cz_haptics
+import io.ymusic.ui.resources.cz_material_player
+import io.ymusic.ui.resources.cz_mini_style
+import io.ymusic.ui.resources.cz_style_bar
+import io.ymusic.ui.resources.cz_style_box
+import io.ymusic.ui.resources.cz_style_bubble
+import io.ymusic.ui.resources.cz_style_capsule
 import io.ymusic.ui.resources.cz_nexora_mode
 import io.ymusic.ui.resources.cz_nexora_title
 import io.ymusic.ui.resources.settings_theme_dark
@@ -137,6 +143,8 @@ data class CustomizePrefs(
     val showBottomNav: Boolean = true,
     val navCompact: Boolean = false,
     val miniFloating: Boolean = true,
+    val miniStyle: Int = 0,
+    val materialPlayer: Boolean = true,
 ) {
     /**
      * THE getter every list renders through. A page's OWN choice (Cards / List) wins and never looks
@@ -216,11 +224,13 @@ fun rememberCustomizePrefs(graph: AppGraph): CustomizePrefs {
     val showNav by remember(graph) { graph.settings.flow(AppSettings.showBottomNav) }.collectAsStateWithLifecycle()
     val navCompact by remember(graph) { graph.settings.flow(AppSettings.navCompact) }.collectAsStateWithLifecycle()
     val miniFloating by remember(graph) { graph.settings.flow(AppSettings.miniFloating) }.collectAsStateWithLifecycle()
+    val miniStyle by remember(graph) { graph.settings.flow(AppSettings.miniStyle) }.collectAsStateWithLifecycle()
+    val materialPlayer by remember(graph) { graph.settings.flow(AppSettings.materialPlayer) }.collectAsStateWithLifecycle()
     val perPage = VideoPage.entries.filter { it != VideoPage.Other }.associate { p ->
         val v by remember(graph) { graph.settings.flow(AppSettings.videoLayoutPage(p.key)) }.collectAsStateWithLifecycle()
         p.key to v
     }
-    return CustomizePrefs(rows, shorts, frame, plist, layout, perPage, dl, chips, names, badge, badgeText, liquid, miniType.coerceIn(0, 3), fixedNav, progressGlow, tabGlow, watchedLine, haptics, shelfMode.coerceIn(0, 2), showNav, navCompact, miniFloating)
+    return CustomizePrefs(rows, shorts, frame, plist, layout, perPage, dl, chips, names, badge, badgeText, liquid, miniType.coerceIn(0, 3), fixedNav, progressGlow, tabGlow, watchedLine, haptics, shelfMode.coerceIn(0, 2), showNav, navCompact, miniFloating, miniStyle.coerceIn(0, 3), materialPlayer)
 }
 
 /**
@@ -357,7 +367,13 @@ fun CustomizationScreen(graph: AppGraph, onBack: () -> Unit) {
                     }
                 }
                 CzPage.Watch -> {
+                    MaqyrenToggleRow(Res.string.cz_material_player, prefs.materialPlayer) { v -> set { graph.settings.put(AppSettings.materialPlayer, v) } }
                     MaqyrenToggleRow(Res.string.cz_mini_floating, prefs.miniFloating) { v -> set { graph.settings.put(AppSettings.miniFloating, v) } }
+                    Choice(
+                        Res.string.cz_mini_style,
+                        listOf(Res.string.cz_style_capsule, Res.string.cz_style_box, Res.string.cz_style_bar, Res.string.cz_style_bubble),
+                        prefs.miniStyle,
+                    ) { set { graph.settings.put(AppSettings.miniStyle, it) } }
                     Choice(
                         Res.string.cz_mini_type,
                         listOf(Res.string.cz_mini_default, Res.string.cz_mini_minimal, Res.string.cz_mini_minimal2, Res.string.cz_mini_disabled),

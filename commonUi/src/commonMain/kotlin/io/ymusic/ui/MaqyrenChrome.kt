@@ -373,12 +373,10 @@ fun ShortsShelf(items: List<YtFeedItem>, onOpen: ((YtFeedItem) -> Unit)?) {
     val hub = LocalShortsHub.current
     val mode = LocalCustomize.current.shortsShelfMode
     val open: (YtFeedItem) -> Unit = { item ->
-        if (hub != null) {
-            hub.promote(item)
-            goTo(AppSection.Shorts)
-        } else {
-            onOpen?.invoke(item)
-        }
+        // Like YouTube: the tapped Short goes first in the Shorts feed and the Shorts tab plays it.
+        hub?.promote(item)
+        goTo(AppSection.Shorts)
+        if (hub == null) onOpen?.invoke(item)
     }
     Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {

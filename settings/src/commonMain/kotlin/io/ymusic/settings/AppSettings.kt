@@ -209,6 +209,10 @@ object AppSettings {
     val miniFloating = BoolSetting("ui.miniFloating", true)
     /** Light / dark for the Nexora themes: 0 follow the system, 1 light, 2 dark. */
     val nexoraMode = IntSetting("ui.nexoraMode", 0)
+    /** Mini player model: 0 capsule, 1 rounded box, 2 flat bar, 3 bubble. */
+    val miniStyle = IntSetting("ui.miniStyle", 0)
+    /** Now Playing transport controls in Material style with press / play-pause animations. */
+    val materialPlayer = BoolSetting("ui.materialPlayer", true)
 
     /**
      * Whether anonymous crash reports may be sent. Default OFF — reporting must never start before

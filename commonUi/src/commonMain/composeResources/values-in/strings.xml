@@ -47,6 +47,12 @@
     <string name="nav_search">Cari</string>
     <string name="nav_library">Pustaka</string>
     <string name="nav_shorts">Shorts</string>
+    <string name="cz_material_player">Kontrol pemutar Material (beranimasi)</string>
+    <string name="cz_mini_style">Model mini player</string>
+    <string name="cz_style_capsule">Kapsul</string>
+    <string name="cz_style_box">Kotak rounded</string>
+    <string name="cz_style_bar">Bilah datar</string>
+    <string name="cz_style_bubble">Bola melayang</string>
     <string name="cz_nexora_title">Tema Nexora (39)</string>
     <string name="cz_nexora_mode">Mode untuk tema Nexora</string>
     <string name="cz_shorts_style">Rak Shorts di Beranda</string>

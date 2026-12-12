@@ -1,6 +1,8 @@
 package io.ymusic.ui
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -65,6 +67,7 @@ import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.Circle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.StayCurrentLandscape
@@ -191,6 +194,7 @@ import io.ymusic.ui.resources.cd_more
 import io.ymusic.ui.resources.cd_next
 import io.ymusic.ui.resources.cd_pause
 import io.ymusic.ui.resources.cd_play
+import io.ymusic.ui.resources.cd_minimize
 import io.ymusic.ui.resources.cd_previous
 import io.ymusic.ui.resources.cd_repeat_all
 import io.ymusic.ui.resources.cd_repeat_off
@@ -302,6 +306,8 @@ fun MiniPlayer(
     compact: Boolean = false,
     /** "Minimal 2": no picture tile — title, progress and play/pause only. */
     slim: Boolean = false,
+    /** Floating mode: a button that folds this mini player into a draggable bubble. */
+    onMinimize: (() -> Unit)? = null,
 ) {
     val status by coordinator.player.status.collectAsStateWithLifecycle()
     val progress by coordinator.player.progress.collectAsStateWithLifecycle()
@@ -364,6 +370,12 @@ fun MiniPlayer(
                             )
                         }
                     }
+                    if (!compact) IconButton(
+                        onClick = { coordinator.player.skipPrev() },
+                        modifier = Modifier.a11yActionLabel(stringResource(Res.string.cd_previous)),
+                    ) {
+                        Icon(Icons.Default.SkipPrevious, null, tint = DesignColors.InkMuted)
+                    }
                     IconButton(
                         onClick = { coordinator.player.togglePlay() },
                         modifier = Modifier.a11yActionLabel(
@@ -381,6 +393,12 @@ fun MiniPlayer(
                         modifier = Modifier.a11yActionLabel(stringResource(Res.string.cd_next)),
                     ) {
                         Icon(Icons.Default.SkipNext, null, tint = DesignColors.InkMuted)
+                    }
+                    if (onMinimize != null && !compact) IconButton(
+                        onClick = onMinimize,
+                        modifier = Modifier.a11yActionLabel(stringResource(Res.string.cd_minimize)),
+                    ) {
+                        Icon(Icons.Default.Circle, null, tint = DesignColors.InkSecondary, modifier = Modifier.size(14.dp))
                     }
                 }
             }
@@ -488,6 +506,11 @@ fun NowPlayingScreen(
         if (!fullscreenRequested) return@LaunchedEffect
         fullscreen = true
         graph.pip.fullscreenRequested.value = false
+    }
+    val leaveFullscreen by graph.pip.leaveFullscreen.collectAsStateWithLifecycle()
+    val leaveBaseline = remember { graph.pip.leaveFullscreen.value }
+    LaunchedEffect(leaveFullscreen) {
+        if (leaveFullscreen > leaveBaseline) fullscreen = false
     }
     var queueShown by graph.nowPlayingQueueShown
     if (fullscreen) {
@@ -2308,6 +2331,10 @@ private fun TransportButtons(
     playSize: Dp,
     scale: Float,
 ) {
+    if (LocalCustomize.current.materialPlayer) {
+        MaterialTransportButtons(player, playing, iconTint, playBackground, playForeground, playSize, scale)
+        return
+    }
     val iconSize = (24.dp * scale).evenPx()
     val hitSize = (40.dp * scale).evenPx()
     val circle = playSize.evenPx()
@@ -2368,6 +2395,111 @@ private fun TransportButtons(
             onClick = { player.seekTo(player.progress.value.positionMs + 10_000) },
         )
     }
+}
+
+/**
+ * Material-style transport: previous / next in tonal rounded containers, the play button a circle that
+ * morphs to a rounded square while playing, its icon swapping with a scale-fade, and every button
+ * springing down on press.
+ */
+@Composable
+private fun MaterialTransportButtons(
+    player: Player,
+    playing: Boolean,
+    iconTint: Color,
+    playBackground: Color,
+    playForeground: Color,
+    playSize: Dp,
+    scale: Float,
+) {
+    val circle = playSize.evenPx()
+    val tonal = iconTint.copy(alpha = 0.12f)
+    val springSpec = androidx.compose.animation.core.spring<Float>(
+        dampingRatio = androidx.compose.animation.core.Spring.DampingRatioMediumBouncy,
+        stiffness = androidx.compose.animation.core.Spring.StiffnessMedium,
+    )
+    Row(
+        Modifier.widthIn(max = 480.dp * scale).fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        MaterialAction(Icons.Default.FastRewind, stringResource(Res.string.cd_rewind10), (24.dp * scale).evenPx(), (44.dp * scale).evenPx(), iconTint, null) {
+            player.seekTo((player.progress.value.positionMs - 10_000).coerceAtLeast(0))
+        }
+        MaterialAction(Icons.Default.SkipPrevious, stringResource(Res.string.cd_previous), (28.dp * scale).evenPx(), (54.dp * scale).evenPx(), iconTint, tonal) { player.skipPrev() }
+
+        val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+        val pressed by source.collectIsPressedAsState()
+        val press by androidx.compose.animation.core.animateFloatAsState(if (pressed) 0.9f else 1f, springSpec, label = "playPress")
+        val corner by androidx.compose.animation.core.animateDpAsState(
+            if (playing) 26.dp else circle / 2,
+            androidx.compose.animation.core.spring(dampingRatio = androidx.compose.animation.core.Spring.DampingRatioLowBouncy),
+            label = "playCorner",
+        )
+        Box(
+            Modifier.size(circle)
+                .graphicsLayer { scaleX = press; scaleY = press }
+                .clip(RoundedCornerShape(corner)).background(playBackground)
+                .then(LocalOverlayEntryFocus.current?.let { Modifier.focusRequester(it) } ?: Modifier)
+                .clickable(interactionSource = source, indication = null, role = Role.Button) { player.togglePlay() }
+                .a11yActionLabel(stringResource(if (playing) Res.string.cd_pause else Res.string.cd_play)),
+            contentAlignment = Alignment.Center,
+        ) {
+            androidx.compose.animation.AnimatedContent(
+                targetState = playing,
+                transitionSpec = {
+                    (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)) +
+                        androidx.compose.animation.scaleIn(initialScale = 0.5f)) togetherWith
+                        (androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)) +
+                            androidx.compose.animation.scaleOut(targetScale = 0.5f))
+                },
+                label = "playPauseIcon",
+            ) { isPlaying ->
+                Icon(
+                    if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                    null,
+                    Modifier.size((30.dp * scale).evenPx()),
+                    tint = playForeground,
+                )
+            }
+        }
+
+        MaterialAction(Icons.Default.SkipNext, stringResource(Res.string.cd_next), (28.dp * scale).evenPx(), (54.dp * scale).evenPx(), iconTint, tonal) { player.skipNext() }
+        MaterialAction(Icons.Default.FastForward, stringResource(Res.string.cd_forward10), (24.dp * scale).evenPx(), (44.dp * scale).evenPx(), iconTint, null) {
+            player.seekTo(player.progress.value.positionMs + 10_000)
+        }
+    }
+}
+
+@Composable
+private fun MaterialAction(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    iconSize: Dp,
+    boxSize: Dp,
+    tint: Color,
+    container: Color?,
+    onClick: () -> Unit,
+) {
+    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val press by androidx.compose.animation.core.animateFloatAsState(
+        if (pressed) 0.86f else 1f,
+        androidx.compose.animation.core.spring(
+            dampingRatio = androidx.compose.animation.core.Spring.DampingRatioMediumBouncy,
+            stiffness = androidx.compose.animation.core.Spring.StiffnessMedium,
+        ),
+        label = "actionPress",
+    )
+    Box(
+        Modifier.size(boxSize)
+            .graphicsLayer { scaleX = press; scaleY = press }
+            .clip(RoundedCornerShape(boxSize / 2.6f))
+            .then(if (container != null) Modifier.background(container) else Modifier)
+            .clickable(interactionSource = source, indication = null, role = Role.Button, onClick = onClick)
+            .a11yActionLabel(label),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, null, Modifier.size(iconSize), tint = tint) }
 }
 
 /** "Up next" · "n / total" · [right:] repeat · shuffle. */
