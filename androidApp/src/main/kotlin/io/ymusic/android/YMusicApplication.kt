@@ -680,9 +680,15 @@ class YMusicApplication : Application() {
                 defaultRedirectOptions = RedirectOptions(followRedirects = false, followSslRedirects = false)
             }
             val webViewPoToken = WebViewPoTokenSource(applicationContext)
+            // Providers (engine / WebView / cloud servers) with failover and a daily rotation, plus a real Toast
+            // for every switch; the Settings screen reaches the same toast through platformToast.
+            val poTokenRouter = io.ymusic.android.potoken.PoTokenRouter(applicationContext, shared.settings, webViewPoToken)
+            io.ymusic.ui.platformToast = { message -> poTokenRouter.toast(message) }
+            CoroutineScope(SupervisorJob() + Dispatchers.Default).launch { runCatching { poTokenRouter.rotateIfDue() } }
             val ytResolver = YtEngineSabrSpecResolver(
                 poTokenEnabled = { shared.settings.flow(AppSettings.poTokenEnabled).value },
                 fallbackPoToken = webViewPoToken::mint,
+                router = poTokenRouter,
                 logger = rootLogger.fork("po-token"),
             ) {
                 withContext(Dispatchers.Main) { player.prepareYoutubeEngine() }

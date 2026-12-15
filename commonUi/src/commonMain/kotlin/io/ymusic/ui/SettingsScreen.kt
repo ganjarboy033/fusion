@@ -96,6 +96,8 @@ import io.ymusic.ui.resources.settings_stats
 import io.ymusic.ui.resources.settings_stats_hint
 import io.ymusic.ui.resources.settings_terms
 import io.ymusic.ui.resources.settings_theme
+import io.ymusic.ui.resources.po_toast_off
+import io.ymusic.ui.resources.po_toast_on
 import io.ymusic.ui.resources.settings_mini_shrink
 import io.ymusic.ui.resources.settings_nav_glass
 import io.ymusic.ui.resources.settings_wavy_seekbar
@@ -225,7 +227,10 @@ private fun SettingsMain(graph: AppGraph, signedIn: Boolean, onLogin: () -> Unit
             if (graph.audioFocusSetting) AudioFocusRow(graph)
             SponsorBlockSettings(graph)
             ToggleRow(graph, AppSettings.stableVolume, Res.string.settings_stable_volume, Res.string.settings_stable_volume_hint)
-            ToggleRow(graph, AppSettings.poTokenEnabled, Res.string.settings_po_token, Res.string.settings_po_token_hint)
+            val poSnackbar = LocalSnackbar.current
+            ToggleRow(graph, AppSettings.poTokenEnabled, Res.string.settings_po_token, Res.string.settings_po_token_hint) { on ->
+                showToast(org.jetbrains.compose.resources.getString(if (on) Res.string.po_toast_on else Res.string.po_toast_off), poSnackbar)
+            }
             PlayerCacheRow(graph)
         }
         if (graph.downloads != null) {
@@ -353,13 +358,20 @@ private fun SponsorBlockCategory.label(): StringResource = when (this) {
 
 /** A boolean setting as a switch row: tap anywhere to flip, persisted immediately. */
 @Composable
-internal fun ToggleRow(graph: AppGraph, setting: BoolSetting, title: StringResource, hint: StringResource) {
+internal fun ToggleRow(
+    graph: AppGraph,
+    setting: BoolSetting,
+    title: StringResource,
+    hint: StringResource,
+    /** Runs after the new value is stored (e.g. to show a toast). */
+    onToggled: (suspend (Boolean) -> Unit)? = null,
+) {
     val scope = rememberCoroutineScope()
     val enabled by remember(graph, setting) { graph.settings.flow(setting) }.collectAsStateWithLifecycle()
     Row(
         Modifier
             .fillMaxWidth()
-            .toggleable(value = enabled, role = Role.Switch) { scope.launch { graph.settings.put(setting, it) } }
+            .toggleable(value = enabled, role = Role.Switch) { scope.launch { graph.settings.put(setting, it); onToggled?.invoke(it) } }
             .padding(horizontal = DesignSpacing.SettingsRowHorizontal, vertical = DesignSpacing.SettingsRowVertical),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,

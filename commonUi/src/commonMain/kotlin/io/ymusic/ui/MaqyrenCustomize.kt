@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -25,6 +26,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -44,6 +46,25 @@ import io.ymusic.ui.resources.cz_badge_text
 import io.ymusic.ui.resources.cz_download_chip
 import io.ymusic.ui.resources.cz_fixed_nav
 import io.ymusic.ui.resources.cz_haptics
+import io.ymusic.ui.resources.po_active
+import io.ymusic.ui.resources.po_add
+import io.ymusic.ui.resources.po_add_label
+import io.ymusic.ui.resources.po_auto
+import io.ymusic.ui.resources.po_auto_hint
+import io.ymusic.ui.resources.po_master
+import io.ymusic.ui.resources.po_providers
+import io.ymusic.ui.resources.po_remove
+import io.ymusic.ui.resources.po_toast_active
+import io.ymusic.ui.resources.po_toast_auto_off
+import io.ymusic.ui.resources.po_toast_auto_on
+import io.ymusic.ui.resources.po_toast_bad_url
+import io.ymusic.ui.resources.po_toast_disabled
+import io.ymusic.ui.resources.po_toast_enabled
+import io.ymusic.ui.resources.po_toast_min_one
+import io.ymusic.ui.resources.po_toast_off
+import io.ymusic.ui.resources.po_toast_on
+import io.ymusic.ui.resources.po_use
+import io.ymusic.ui.resources.cz_potoken
 import io.ymusic.ui.resources.cz_material_player
 import io.ymusic.ui.resources.cz_mini_style
 import io.ymusic.ui.resources.cz_style_bar
@@ -105,6 +126,7 @@ import io.ymusic.ui.resources.settings_nav_glass
 import io.ymusic.ui.resources.settings_wavy_seekbar
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 
 /** Pages whose video layout (cards / list) can be set on its own — the MeeTube "Video layout" list. */
@@ -248,7 +270,7 @@ internal fun applyThumbFrame(
     return (base.first + "#frame$frame") to (listOf(ImageSource(url, 1280, 720)) + base.second)
 }
 
-private enum class CzPage { Hub, Theme, HomeLists, Watch, Tabs, Effects }
+private enum class CzPage { Hub, Theme, HomeLists, Watch, Tabs, Effects, PoToken }
 
 @Composable
 fun CustomizeEntryRow(onClick: () -> Unit) = HubRow(Res.string.cz_title, stringResource(Res.string.cz_customize_summary), onClick)
@@ -297,6 +319,7 @@ fun CustomizationScreen(graph: AppGraph, onBack: () -> Unit) {
         CzPage.Watch -> Res.string.cz_watch
         CzPage.Tabs -> Res.string.cz_tabs
         CzPage.Effects -> Res.string.cz_effects
+        CzPage.PoToken -> Res.string.cz_potoken
     }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -313,6 +336,7 @@ fun CustomizationScreen(graph: AppGraph, onBack: () -> Unit) {
                     HubRow(Res.string.cz_watch, null) { page = CzPage.Watch }
                     HubRow(Res.string.cz_tabs, null) { page = CzPage.Tabs }
                     HubRow(Res.string.cz_effects, null) { page = CzPage.Effects }
+                    HubRow(Res.string.cz_potoken, null) { page = CzPage.PoToken }
                 }
                 CzPage.Theme -> {
                     val theme by remember(graph) { graph.settings.flow(AppSettings.theme) }.collectAsStateWithLifecycle()
@@ -403,6 +427,7 @@ fun CustomizationScreen(graph: AppGraph, onBack: () -> Unit) {
                     MaqyrenSliderRow(Res.string.settings_nav_glass, glass) { v -> set { graph.settings.put(AppSettings.navGlassPercent, v) } }
                     MaqyrenToggleRow(Res.string.settings_mini_shrink, shrink) { v -> set { graph.settings.put(AppSettings.miniShrinkOnScroll, v) } }
                 }
+                CzPage.PoToken -> PoTokenPage(graph)
                 CzPage.Effects -> {
                     MaqyrenToggleRow(Res.string.cz_progress_glow, prefs.progressGlow) { v -> set { graph.settings.put(AppSettings.progressGlow, v) } }
                     MaqyrenToggleRow(Res.string.cz_watched_line, prefs.watchedLine) { v -> set { graph.settings.put(AppSettings.watchedLine, v) } }
@@ -413,4 +438,130 @@ fun CustomizationScreen(graph: AppGraph, onBack: () -> Unit) {
             }
         }
     }
+}
+
+/**
+ * Settings > Customization > PO Token: the master switch, automatic / manual mode, a checkbox per provider
+ * (built-in engine, WebView, the MeeTube-pack cloud server and any server added here) and a "use" button that picks
+ * the active one by hand. Every change shows a toast.
+ */
+@Composable
+private fun PoTokenPage(graph: AppGraph) {
+    val scope = rememberCoroutineScope()
+    val snackbar = LocalSnackbar.current
+    val master by remember(graph) { graph.settings.flow(AppSettings.poTokenEnabled) }.collectAsStateWithLifecycle()
+    val auto by remember(graph) { graph.settings.flow(AppSettings.poTokenAuto) }.collectAsStateWithLifecycle()
+    val providersCsv by remember(graph) { graph.settings.flow(AppSettings.poTokenProviders) }.collectAsStateWithLifecycle()
+    val active by remember(graph) { graph.settings.flow(AppSettings.poTokenActive) }.collectAsStateWithLifecycle()
+    val customUrls by remember(graph) { graph.settings.flow(AppSettings.poTokenCustomUrls) }.collectAsStateWithLifecycle()
+    val entries = poTokenProviderEntries(customUrls)
+    val enabled = parseIdList(providersCsv).ifEmpty { listOf(PoTokenIds.ENGINE) }
+    fun toast(message: suspend () -> String) { scope.launch { showToast(message(), snackbar) } }
+
+    MaqyrenToggleRow(Res.string.po_master, master) { on ->
+        scope.launch {
+            graph.settings.put(AppSettings.poTokenEnabled, on)
+            showToast(getString(if (on) Res.string.po_toast_on else Res.string.po_toast_off), snackbar)
+        }
+    }
+    MaqyrenToggleRow(Res.string.po_auto, auto) { on ->
+        scope.launch {
+            graph.settings.put(AppSettings.poTokenAuto, on)
+            showToast(getString(if (on) Res.string.po_toast_auto_on else Res.string.po_toast_auto_off), snackbar)
+        }
+    }
+    Text(
+        stringResource(Res.string.po_auto_hint),
+        style = TextStyle(fontSize = 12.sp, color = DesignColors.InkSecondary),
+        modifier = Modifier.padding(horizontal = DesignSpacing.SettingsRowHorizontal, vertical = 2.dp),
+    )
+    Text(
+        stringResource(Res.string.po_providers),
+        style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = DesignColors.Ink),
+        modifier = Modifier.padding(horizontal = DesignSpacing.SettingsRowHorizontal, vertical = 12.dp),
+    )
+    entries.forEach { e ->
+        val on = e.id in enabled
+        val isActive = e.id == active && on
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            androidx.compose.material3.Checkbox(
+                checked = on,
+                onCheckedChange = { checked ->
+                    val next = if (checked) (enabled + e.id).distinct() else enabled - e.id
+                    if (next.isEmpty()) {
+                        toast { getString(Res.string.po_toast_min_one) }
+                    } else {
+                        scope.launch {
+                            graph.settings.put(AppSettings.poTokenProviders, next.joinToString(","))
+                            if (!checked && e.id == active) graph.settings.put(AppSettings.poTokenActive, next.first())
+                            showToast(getString(if (checked) Res.string.po_toast_enabled else Res.string.po_toast_disabled, e.label), snackbar)
+                        }
+                    }
+                },
+            )
+            Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
+                Text(e.label, style = TextStyle(fontSize = 14.sp, color = DesignColors.Ink))
+                Text(e.note, style = TextStyle(fontSize = 11.sp, color = DesignColors.InkSecondary))
+            }
+            if (isActive) {
+                Text(stringResource(Res.string.po_active), style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, color = DesignColors.Accent))
+            } else if (on) {
+                Text(
+                    stringResource(Res.string.po_use),
+                    style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = DesignColors.Accent),
+                    modifier = Modifier.clip(RoundedCornerShape(50)).clickable {
+                        scope.launch {
+                            graph.settings.put(AppSettings.poTokenActive, e.id)
+                            showToast(getString(Res.string.po_toast_active, e.label), snackbar)
+                        }
+                    }.padding(horizontal = 10.dp, vertical = 6.dp),
+                )
+            }
+            if (e.removable) {
+                Text(
+                    stringResource(Res.string.po_remove),
+                    style = TextStyle(fontSize = 12.sp, color = DesignColors.InkSecondary),
+                    modifier = Modifier.clip(RoundedCornerShape(50)).clickable {
+                        scope.launch {
+                            val url = e.id.removePrefix(PoTokenIds.CUSTOM_PREFIX)
+                            graph.settings.put(AppSettings.poTokenCustomUrls, parseUrlLines(customUrls).filter { it != url }.joinToString("\n"))
+                            val kept = enabled.filter { it != e.id }.ifEmpty { listOf(PoTokenIds.ENGINE) }
+                            graph.settings.put(AppSettings.poTokenProviders, kept.joinToString(","))
+                            if (active == e.id) graph.settings.put(AppSettings.poTokenActive, kept.first())
+                        }
+                    }.padding(horizontal = 10.dp, vertical = 6.dp),
+                )
+            }
+        }
+    }
+    var newUrl by remember { mutableStateOf("") }
+    androidx.compose.material3.OutlinedTextField(
+        value = newUrl,
+        onValueChange = { newUrl = it },
+        label = { Text(stringResource(Res.string.po_add_label)) },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = DesignSpacing.SettingsRowHorizontal, vertical = 8.dp),
+    )
+    Text(
+        stringResource(Res.string.po_add),
+        style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = DesignColors.Accent),
+        modifier = Modifier.padding(horizontal = DesignSpacing.SettingsRowHorizontal, vertical = 4.dp)
+            .clip(RoundedCornerShape(50)).clickable {
+                val url = newUrl.trim().trimEnd('/')
+                if (parseUrlLines(url).isEmpty()) {
+                    toast { getString(Res.string.po_toast_bad_url) }
+                } else {
+                    scope.launch {
+                        val urls = (parseUrlLines(customUrls) + url).distinct()
+                        graph.settings.put(AppSettings.poTokenCustomUrls, urls.joinToString("\n"))
+                        graph.settings.put(AppSettings.poTokenProviders, (enabled + (PoTokenIds.CUSTOM_PREFIX + url)).distinct().joinToString(","))
+                        showToast(getString(Res.string.po_toast_enabled, url), snackbar)
+                        newUrl = ""
+                    }
+                }
+            }.padding(horizontal = 12.dp, vertical = 8.dp),
+    )
 }

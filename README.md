@@ -1,3 +1,3 @@
 # fusion
 
-Managed with kruzenlab-uploader ⚡
+Managed with AlisaGit · BY KRUZENLAB - GANDZAR DEVELOPER ⚡

@@ -214,6 +214,17 @@ object AppSettings {
     /** Now Playing transport controls in Material style with press / play-pause animations. */
     val materialPlayer = BoolSetting("ui.materialPlayer", true)
 
+    /** PO token providers: auto = fail over to the next enabled provider and rotate the active one once a day. */
+    val poTokenAuto = BoolSetting("po.auto", true)
+    /** Enabled provider ids, comma separated (see PoTokenIds). */
+    val poTokenProviders = StringSetting("po.providers", "engine,webview")
+    /** The provider tried first (set by hand, by the daily rotation, or by a failover). */
+    val poTokenActive = StringSetting("po.active", "engine")
+    /** Extra cloud / bgutil-style servers added by the user, one URL per line. */
+    val poTokenCustomUrls = StringSetting("po.customUrls", "")
+    /** Epoch day of the last daily rotation (0 = never). */
+    val poTokenRotationDay = IntSetting("po.rotationDay", 0)
+
     /**
      * Whether anonymous crash reports may be sent. Default OFF — reporting must never start before
      * the user said yes in Settings.

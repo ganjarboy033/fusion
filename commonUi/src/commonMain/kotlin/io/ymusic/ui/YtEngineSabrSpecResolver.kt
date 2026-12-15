@@ -28,6 +28,8 @@ import kotlinx.coroutines.withContext
 class YtEngineSabrSpecResolver(
     private val poTokenEnabled: () -> Boolean = { true },
     private val fallbackPoToken: (suspend (videoId: String) -> String?)? = null,
+    /** When set, PO tokens come from this router (providers, failover, daily rotation) instead of engine + [fallbackPoToken]. */
+    private val router: PoTokenRouting? = null,
     logger: Logger? = null,
     private val engine: suspend () -> YtEngine,
 ) : SabrSpecResolver {
@@ -37,6 +39,7 @@ class YtEngineSabrSpecResolver(
 
     private suspend fun contentPoToken(player: YtEngine, videoId: String): String? {
         if (!poTokenEnabled()) return null
+        router?.let { return it.mint(videoId) { player.requestPoToken(videoId) } }
         return try {
             player.requestPoToken(videoId)
         } catch (c: CancellationException) {
