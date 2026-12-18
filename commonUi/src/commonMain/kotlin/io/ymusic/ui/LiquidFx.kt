@@ -254,7 +254,12 @@ internal fun BubbleCloseBadge(onClick: () -> Unit, modifier: Modifier = Modifier
 
 /** The Shorts "Auto" checkbox: ticked, a Short that ends scrolls to the next one by itself. */
 @Composable
-internal fun ShortsAutoToggle(checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+internal fun ShortsAutoToggle(
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    label: String = stringResource(Res.string.shorts_auto),
+) {
     val accent = DesignColors.Accent
     val box by animateColorAsState(if (checked) accent else Color.Transparent, label = "autoBox")
     val tick by animateFloatAsState(
@@ -287,7 +292,7 @@ internal fun ShortsAutoToggle(checked: Boolean, onChange: (Boolean) -> Unit, mod
             )
         }
         Text(
-            stringResource(Res.string.shorts_auto),
+            label,
             style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White),
             modifier = Modifier.padding(start = 6.dp),
         )

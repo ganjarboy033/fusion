@@ -996,4 +996,13 @@
     <string name="po_rot_custom">Custom order (arrange with Up)</string>
     <string name="po_rot_hint">Tick any of the three; the provider changes when the shortest ticked interval has passed. Only in automatic mode.</string>
     <string name="po_move_up">Up</string>
+    <string name="cz_style_vinyl">Vinyl</string>
+    <string name="cz_style_card">Wide card</string>
+    <string name="cz_style_neon">Neon</string>
+    <string name="cz_style_text">Text line</string>
+    <string name="cz_shorts_keepon">Keep the screen on in Shorts</string>
+    <string name="shorts_keepon">Screen on</string>
+    <string name="algo_add">Add field</string>
+    <string name="algo_mix">Mixed for you</string>
+    <string name="algo_query_new">latest</string>
 </resources>

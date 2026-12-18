@@ -53,7 +53,7 @@ import org.jetbrains.compose.resources.stringResource
 /**
  * The mini player's other models. Each one reads the same player state and calls the same player functions
  * as the capsule ([MiniPlayer]); only the shape and the arrangement of the controls differ.
- *   0 capsule · 1 rounded box · 2 flat bar · 3 bubble
+ *   0 capsule · 1 rounded box · 2 flat bar · 3 bubble · 4 vinyl · 5 wide card · 6 neon · 7 text line (MiniStylesMore.kt)
  */
 @Composable
 internal fun StyledLiveMini(
@@ -73,6 +73,10 @@ internal fun StyledLiveMini(
         1 -> RoundedBoxMini(coordinator, surface, onExpand, onMinimize, onClose)
         2 -> FlatBarMini(coordinator, surface, onExpand, onClose)
         3 -> LiveBubble(coordinator, onTap = onBubbleTap, onOpen = onExpand, onClose = onClose)
+        4 -> VinylMini(coordinator, surface, onExpand, onClose)
+        5 -> WideCardMini(coordinator, surface, onExpand, onClose)
+        6 -> NeonMini(coordinator, surface, onExpand, onClose)
+        7 -> TextLineMini(coordinator, onExpand, onClose)
         else -> MiniPlayer(coordinator, surface, onExpand, compact = compact, slim = slim, onMinimize = onMinimize, onClose = onClose)
     }
 }

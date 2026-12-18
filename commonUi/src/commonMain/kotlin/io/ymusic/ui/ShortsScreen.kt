@@ -101,6 +101,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.collectLatest
+import io.ymusic.ui.resources.shorts_keepon
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.jetbrains.compose.resources.stringResource
@@ -139,6 +140,9 @@ fun ShortsScreen(
     val loader = LocalImageLoader.current
     val thumbFrame = LocalCustomize.current.thumbFrame
     val liquid = LocalCustomize.current.liquidAnim
+    // The "Layar nyala" checkbox: the screen never dims while the Shorts tab is open.
+    val keepOn = LocalCustomize.current.shortsKeepOn
+    KeepScreenOn(keepOn)
 
     Box(Modifier.fillMaxSize()) {
         when {
@@ -238,11 +242,21 @@ fun ShortsScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.weight(1f)) { ShortsChipRow(chip) { hub.chip = it } }
-            ShortsAutoToggle(
-                checked = autoScroll,
-                onChange = { on -> scope.launch { graph.settings.put(AppSettings.shortsAutoScroll, on) } },
-                modifier = Modifier.padding(end = 12.dp),
-            )
+            androidx.compose.foundation.layout.Column(
+                Modifier.padding(end = 12.dp),
+                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp),
+                horizontalAlignment = Alignment.End,
+            ) {
+                ShortsAutoToggle(
+                    checked = autoScroll,
+                    onChange = { on -> scope.launch { graph.settings.put(AppSettings.shortsAutoScroll, on) } },
+                )
+                ShortsAutoToggle(
+                    checked = keepOn,
+                    onChange = { on -> scope.launch { graph.settings.put(AppSettings.shortsKeepOn, on) } },
+                    label = stringResource(Res.string.shorts_keepon),
+                )
+            }
         }
     }
     commentsFor?.let { id ->

@@ -827,4 +827,13 @@
     <string name="po_rot_custom">Urutan custom (atur dengan tombol Naik)</string>
     <string name="po_rot_hint">Centang salah satu dari tiga; penyedia berganti saat interval tercentang yang tersingkat terlewati. Hanya di mode otomatis.</string>
     <string name="po_move_up">Naik</string>
+    <string name="cz_style_vinyl">Piringan</string>
+    <string name="cz_style_card">Kartu lebar</string>
+    <string name="cz_style_neon">Neon</string>
+    <string name="cz_style_text">Baris teks</string>
+    <string name="cz_shorts_keepon">Layar selalu menyala di Shorts</string>
+    <string name="shorts_keepon">Layar nyala</string>
+    <string name="algo_add">Tambah kolom</string>
+    <string name="algo_mix">Campuran untuk Anda</string>
+    <string name="algo_query_new">terbaru</string>
 </resources>

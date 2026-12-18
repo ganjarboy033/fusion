@@ -95,6 +95,12 @@ import io.ymusic.ui.resources.cz_mini_minimal2
 import io.ymusic.ui.resources.cz_mini_type
 import io.ymusic.ui.resources.cz_liquid_glass
 import io.ymusic.ui.resources.cz_liquid_anim
+import io.ymusic.ui.resources.cz_shorts_keepon
+import io.ymusic.ui.resources.algo_add
+import io.ymusic.ui.resources.cz_style_vinyl
+import io.ymusic.ui.resources.cz_style_card
+import io.ymusic.ui.resources.cz_style_neon
+import io.ymusic.ui.resources.cz_style_text
 import io.ymusic.ui.resources.cz_algo
 import io.ymusic.ui.resources.algo_hint
 import io.ymusic.ui.resources.algo_field
@@ -177,7 +183,7 @@ data class CustomizePrefs(
     val homeChips: Boolean = true,
     val tabNames: Boolean = true,
     val topBadge: Boolean = true,
-    val badgeText: String = "MAQYREN x YMUSIC",
+    val badgeText: String = "YMUSIC V-KRUZENLAB",
     val liquidGlass: Boolean = true,
     val miniType: Int = 0,
     val fixedNav: Boolean = true,
@@ -193,6 +199,7 @@ data class CustomizePrefs(
     val materialPlayer: Boolean = true,
     val shortsAutoScroll: Boolean = false,
     val liquidAnim: Boolean = true,
+    val shortsKeepOn: Boolean = false,
 ) {
     /**
      * THE getter every list renders through. A page's OWN choice (Cards / List) wins and never looks
@@ -276,11 +283,12 @@ fun rememberCustomizePrefs(graph: AppGraph): CustomizePrefs {
     val materialPlayer by remember(graph) { graph.settings.flow(AppSettings.materialPlayer) }.collectAsStateWithLifecycle()
     val shortsAuto by remember(graph) { graph.settings.flow(AppSettings.shortsAutoScroll) }.collectAsStateWithLifecycle()
     val liquidAnim by remember(graph) { graph.settings.flow(AppSettings.liquidAnim) }.collectAsStateWithLifecycle()
+    val shortsKeepOn by remember(graph) { graph.settings.flow(AppSettings.shortsKeepOn) }.collectAsStateWithLifecycle()
     val perPage = VideoPage.entries.filter { it != VideoPage.Other }.associate { p ->
         val v by remember(graph) { graph.settings.flow(AppSettings.videoLayoutPage(p.key)) }.collectAsStateWithLifecycle()
         p.key to v
     }
-    return CustomizePrefs(rows, shorts, frame, plist, layout, perPage, dl, chips, names, badge, badgeText, liquid, miniType.coerceIn(0, 3), fixedNav, progressGlow, tabGlow, watchedLine, haptics, shelfMode.coerceIn(0, 2), showNav, navCompact, miniFloating, miniStyle.coerceIn(0, 3), materialPlayer, shortsAuto, liquidAnim)
+    return CustomizePrefs(rows, shorts, frame, plist, layout, perPage, dl, chips, names, badge, badgeText.let { if (it == "MAQYREN x YMUSIC") "YMUSIC V-KRUZENLAB" else it }, liquid, miniType.coerceIn(0, 3), fixedNav, progressGlow, tabGlow, watchedLine, haptics, shelfMode.coerceIn(0, 2), showNav, navCompact, miniFloating, miniStyle.coerceIn(0, 7), materialPlayer, shortsAuto, liquidAnim, shortsKeepOn)
 }
 
 /**
@@ -431,7 +439,10 @@ fun CustomizationScreen(graph: AppGraph, onBack: () -> Unit) {
                     MaqyrenToggleRow(Res.string.cz_mini_floating, prefs.miniFloating) { v -> set { graph.settings.put(AppSettings.miniFloating, v) } }
                     Choice(
                         Res.string.cz_mini_style,
-                        listOf(Res.string.cz_style_capsule, Res.string.cz_style_box, Res.string.cz_style_bar, Res.string.cz_style_bubble),
+                        listOf(
+                            Res.string.cz_style_capsule, Res.string.cz_style_box, Res.string.cz_style_bar, Res.string.cz_style_bubble,
+                            Res.string.cz_style_vinyl, Res.string.cz_style_card, Res.string.cz_style_neon, Res.string.cz_style_text,
+                        ),
                         prefs.miniStyle,
                     ) { set { graph.settings.put(AppSettings.miniStyle, it) } }
                     Choice(
@@ -472,6 +483,7 @@ fun CustomizationScreen(graph: AppGraph, onBack: () -> Unit) {
                     MaqyrenToggleRow(Res.string.cz_liquid_glass, prefs.liquidGlass) { v -> set { graph.settings.put(AppSettings.liquidGlass, v) } }
                     MaqyrenToggleRow(Res.string.cz_liquid_anim, prefs.liquidAnim) { v -> set { graph.settings.put(AppSettings.liquidAnim, v) } }
                     MaqyrenToggleRow(Res.string.cz_shorts_autoscroll, prefs.shortsAutoScroll) { v -> set { graph.settings.put(AppSettings.shortsAutoScroll, v) } }
+                    MaqyrenToggleRow(Res.string.cz_shorts_keepon, prefs.shortsKeepOn) { v -> set { graph.settings.put(AppSettings.shortsKeepOn, v) } }
                     MaqyrenToggleRow(Res.string.cz_download_chip, prefs.downloadChip) { v -> set { graph.settings.put(AppSettings.downloadChip, v) } }
                 }
             }
@@ -479,25 +491,24 @@ fun CustomizationScreen(graph: AppGraph, onBack: () -> Unit) {
     }
 }
 
-internal const val ALGO_SLOTS = 5
+internal const val ALGO_SLOTS = 10
 
 /** The interests the Home feed is steered by (non-empty lines of `AppSettings.algoInterests`). */
 internal fun algoInterestsOf(raw: String): List<String> =
     raw.split('\n').map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(ALGO_SLOTS)
 
 /**
- * Settings > Customization > Algorithm: [ALGO_SLOTS] fields, each with its own Save and Delete. What is saved
- * becomes a shelf on Home ("Untuk Anda: <field>"); empty fields change nothing, the feed stays the default.
+ * Settings > Customization > Home algorithm. Each field is one interest with its own Save and Remove; "+" adds a
+ * field (up to [ALGO_SLOTS]). What is saved becomes shelves on Home; with every field empty Home stays the default feed.
  */
 @Composable
 private fun AlgoPage(graph: AppGraph) {
     val scope = rememberCoroutineScope()
     val snackbar = LocalSnackbar.current
     val raw by remember(graph) { graph.settings.flow(AppSettings.algoInterests) }.collectAsStateWithLifecycle()
-    val saved = raw.split('\n').let { lines -> List(ALGO_SLOTS) { lines.getOrNull(it)?.trim().orEmpty() } }
-    fun store(slot: Int, value: String, toast: suspend () -> String) {
-        val next = saved.toMutableList()
-        next[slot] = value
+    val saved = raw.split('\n').map { it.trim() }
+    var rowCount by remember { mutableStateOf(maxOf(1, saved.indexOfLast { it.isNotEmpty() } + 1)) }
+    fun write(next: List<String>, toast: suspend () -> String) {
         scope.launch {
             graph.settings.put(AppSettings.algoInterests, next.joinToString("\n"))
             showToast(toast(), snackbar)
@@ -508,8 +519,9 @@ private fun AlgoPage(graph: AppGraph) {
         style = TextStyle(fontSize = 12.sp, color = DesignColors.InkSecondary),
         modifier = Modifier.padding(horizontal = DesignSpacing.SettingsRowHorizontal, vertical = 8.dp),
     )
-    for (i in 0 until ALGO_SLOTS) {
-        var draft by remember(saved[i]) { mutableStateOf(saved[i]) }
+    for (i in 0 until rowCount) {
+        val current = saved.getOrNull(i).orEmpty()
+        var draft by remember(i, current) { mutableStateOf(current) }
         Column(Modifier.fillMaxWidth().padding(horizontal = DesignSpacing.SettingsRowHorizontal, vertical = 6.dp)) {
             androidx.compose.material3.OutlinedTextField(
                 value = draft,
@@ -521,17 +533,38 @@ private fun AlgoPage(graph: AppGraph) {
             )
             Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
                 androidx.compose.material3.TextButton(
-                    onClick = { store(i, draft.trim()) { getString(Res.string.algo_saved) } },
-                    enabled = draft.trim() != saved[i],
+                    onClick = {
+                        val next = List(rowCount) { saved.getOrNull(it).orEmpty() }.toMutableList()
+                        next[i] = draft.trim()
+                        write(next) { getString(Res.string.algo_saved) }
+                    },
+                    enabled = draft.trim() != current,
                     modifier = Modifier.liquidPress(),
                 ) { Text(stringResource(Res.string.algo_save)) }
+                // Remove: the field goes away (the ones below move up); the last field is only cleared.
                 androidx.compose.material3.TextButton(
-                    onClick = { draft = ""; store(i, "") { getString(Res.string.algo_deleted) } },
-                    enabled = saved[i].isNotEmpty() || draft.isNotEmpty(),
+                    onClick = {
+                        val next = List(rowCount) { saved.getOrNull(it).orEmpty() }.toMutableList()
+                        if (rowCount > 1) {
+                            next.removeAt(i)
+                            rowCount -= 1
+                        } else {
+                            next[0] = ""
+                            draft = ""
+                        }
+                        write(next) { getString(Res.string.algo_deleted) }
+                    },
+                    enabled = rowCount > 1 || current.isNotEmpty() || draft.isNotEmpty(),
                     modifier = Modifier.liquidPress(),
                 ) { Text(stringResource(Res.string.algo_delete)) }
             }
         }
+    }
+    if (rowCount < ALGO_SLOTS) {
+        androidx.compose.material3.TextButton(
+            onClick = { rowCount += 1 },
+            modifier = Modifier.padding(horizontal = 8.dp).liquidPress(),
+        ) { Text("+  " + stringResource(Res.string.algo_add)) }
     }
 }
 

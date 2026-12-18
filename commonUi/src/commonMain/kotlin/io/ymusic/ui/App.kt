@@ -135,6 +135,8 @@ import io.ymusic.settings.flow
 import io.ymusic.settings.put
 import io.ymusic.ui.resources.Res
 import io.ymusic.ui.resources.algo_shelf
+import io.ymusic.ui.resources.algo_mix
+import io.ymusic.ui.resources.algo_query_new
 import io.ymusic.ui.resources.captcha_verify
 import io.ymusic.ui.resources.coming_soon
 import io.ymusic.ui.resources.discover_needs_account
@@ -1769,27 +1771,32 @@ private fun DiscoverFeed(
                             val loaded = graph.engines.extractHomeFeed(continuation = continuation, logger = log, refresh = refresh)
                             Pair(loaded, pending?.await().orEmpty())
                         }
-                        // The Algorithm fields (Settings): one search per saved interest, in parallel, never allowed to
-                        // fail or delay the feed (5 s cap). No interests saved = nothing here, the feed is as usual.
-                        val interestShelves = if (tab == DiscoverTab.Home && continuation == null && homeChip == HomeChip.All && interests.isNotEmpty()) {
-                            kotlinx.coroutines.withTimeoutOrNull(5_000L) {
-                                kotlinx.coroutines.coroutineScope {
-                                    interests.map { topic ->
-                                        async {
-                                            val found = runCatching { graph.engines.search(query = topic, logger = log) }.getOrNull()
-                                                ?.sections?.flatMap { it.items }.orEmpty()
-                                                .filter { it.kind == YtFeedItem.KIND_VIDEO && !it.live && !isShortLength(it) }
-                                            if (found.size < 2) null else YtSection(
-                                                header = io.ymusic.dynamicengine.yt.YtSectionHeader(title = getString(Res.string.algo_shelf, topic)),
-                                                items = found.take(8),
-                                            )
-                                        }
-                                    }.awaitAll().filterNotNull()
-                                }
-                            }.orEmpty()
-                        } else {
-                            emptyList()
-                        }
+                        // The Algorithm fields (Settings). Per saved interest, two searches run side by side — the topic itself
+                        // and its newest uploads — and are merged into one list of distinct videos (no Shorts, no live).
+                        // Capped at 6 s and never allowed to fail the feed; no interests saved = nothing here, feed as usual.
+                        val topicResults: List<Pair<String, List<YtFeedItem>>> =
+                            if (tab == DiscoverTab.Home && continuation == null && homeChip == HomeChip.All && interests.isNotEmpty()) {
+                                val newest = getString(Res.string.algo_query_new)
+                                kotlinx.coroutines.withTimeoutOrNull(6_000L) {
+                                    kotlinx.coroutines.coroutineScope {
+                                        interests.map { topic ->
+                                            async {
+                                                val merged = listOf(topic, "$topic $newest").map { q ->
+                                                    async {
+                                                        runCatching { graph.engines.search(query = q, logger = log) }.getOrNull()
+                                                            ?.sections?.flatMap { it.items }.orEmpty()
+                                                    }
+                                                }.awaitAll().flatten()
+                                                topic to merged
+                                                    .filter { it.kind == YtFeedItem.KIND_VIDEO && !it.live && !isShortLength(it) }
+                                                    .distinctBy { it.id }
+                                            }
+                                        }.awaitAll()
+                                    }
+                                }.orEmpty()
+                            } else {
+                                emptyList()
+                            }
                         val page = shelf.first
                         // Home is a music app's front door: music first (per section —
                         // reordering across sections would tear headers off their items).
@@ -1800,7 +1807,34 @@ private fun DiscoverFeed(
                                 .map { it.copy(items = homeChip.apply(rankVideoFirst(it.items))) }
                                 .filter { it.items.isNotEmpty() }
                             val woven = weaveShortsShelf(ranked, shelf.second)
-                            // Interest shelves sit right behind the feed's first section.
+                            // Interest shelves: every video appears once on the whole Home (not twice in two shelves, not again
+                            // in the normal feed); what the shelves could not hold is dealt out one by one across the topics
+                            // into a mixed shelf. They sit right behind the feed's first section.
+                            val seen = HashSet<String>().apply { ranked.forEach { sec -> sec.items.forEach { add(it.id) } } }
+                            val interestShelves = ArrayList<YtSection>()
+                            val leftovers = ArrayList<List<YtFeedItem>>()
+                            for ((topic, videos) in topicResults) {
+                                val fresh = videos.filter { seen.add(it.id) }
+                                if (fresh.size < 2) continue
+                                interestShelves += YtSection(
+                                    header = io.ymusic.dynamicengine.yt.YtSectionHeader(title = getString(Res.string.algo_shelf, topic)),
+                                    items = fresh.take(8),
+                                )
+                                leftovers += fresh.drop(8)
+                            }
+                            val mixed = buildList {
+                                var round = 0
+                                while (size < 10 && leftovers.any { round < it.size }) {
+                                    leftovers.forEach { l -> l.getOrNull(round)?.let { add(it) } }
+                                    round++
+                                }
+                            }.take(10)
+                            if (leftovers.size >= 2 && mixed.size >= 4) {
+                                interestShelves += YtSection(
+                                    header = io.ymusic.dynamicengine.yt.YtSectionHeader(title = getString(Res.string.algo_mix)),
+                                    items = mixed,
+                                )
+                            }
                             page.copy(sections = if (interestShelves.isEmpty() || woven.isEmpty()) woven else woven.take(1) + interestShelves + woven.drop(1))
                         } else {
                             page.copy(sections = page.sections.map { it.copy(items = rankMusicFirst(it.items)) })

@@ -189,7 +189,7 @@ object AppSettings {
     val homeChips = BoolSetting("ui.homeChips", true)
     val tabNames = BoolSetting("ui.tabNames", true)
     val topBadge = BoolSetting("ui.topBadge", true)
-    val badgeText = StringSetting("ui.badgeText", "MAQYREN x YMUSIC")
+    val badgeText = StringSetting("ui.badgeText", "YMUSIC V-KRUZENLAB")
     val liquidGlass = BoolSetting("ui.liquidGlass", true)
     /** 0 default, 1 minimal (compact capsule), 2 minimal 2 (no picture), 3 disabled (no mini player). */
     val miniType = IntSetting("ui.miniType", 0)
@@ -219,6 +219,8 @@ object AppSettings {
     val materialPlayer = BoolSetting("ui.materialPlayer", true)
     /** Shorts: when a Short ends the pager scrolls to the next one by itself (off: the Short loops). */
     val shortsAutoScroll = BoolSetting("ui.shortsAutoScroll", false)
+    /** Shorts: the screen stays on while the Shorts tab is open. */
+    val shortsKeepOn = BoolSetting("ui.shortsKeepOn", false)
     /** Liquid-glass motion: the glass surfaces slowly melt and drip, and every press / open / close springs. */
     val liquidAnim = BoolSetting("ui.liquidAnim", true)
 

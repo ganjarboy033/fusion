@@ -119,14 +119,14 @@ internal val MaqyrenThemePrimaries = setOf(
 @Composable
 fun isMaqyrenActive(): Boolean = LocalGlassTheme.current
 
-/** "✨ MAQYREN x YMUSIC" identity badge for the app bar; draws nothing outside the Maqyren themes. */
+/** "✨ YMUSIC V-KRUZENLAB" identity badge for the app bar; draws nothing outside the Maqyren themes. */
 @Composable
 fun MaqyrenBadge(modifier: Modifier = Modifier) {
     val prefs = LocalCustomize.current
     if (!isMaqyrenActive() || !prefs.topBadge) return
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(50)
     androidx.compose.material3.Text(
-        "\u2728 " + prefs.badgeText.ifBlank { "MAQYREN x YMUSIC" },
+        "\u2728 " + prefs.badgeText.ifBlank { "YMUSIC V-KRUZENLAB" },
         style = androidx.compose.ui.text.TextStyle(
             fontSize = 9.5.sp,
             fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
