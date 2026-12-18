@@ -93,7 +93,7 @@ class DualPlayback(internal val coordinator: PlaybackCoordinator) {
 
     private fun shortsLoop(): LoopMode = if (autoAdvance) LoopMode.None else LoopMode.One
 
-    fun setAutoAdvance(on: Boolean) {
+    fun applyAutoAdvance(on: Boolean) {
         autoAdvance = on
         if (active == Slot.Shorts) player.setLoopMode(shortsLoop())
     }

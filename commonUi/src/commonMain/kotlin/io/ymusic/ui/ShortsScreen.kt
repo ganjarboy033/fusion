@@ -134,7 +134,7 @@ fun ShortsScreen(
 
     // The "Auto" checkbox: on, a Short plays once and the pager scrolls on by itself; off, it loops.
     val autoScroll = LocalCustomize.current.shortsAutoScroll
-    LaunchedEffect(autoScroll, dual) { dual.setAutoAdvance(autoScroll) }
+    LaunchedEffect(autoScroll, dual) { dual.applyAutoAdvance(autoScroll) }
     val player = coordinator.player
     val loader = LocalImageLoader.current
     val thumbFrame = LocalCustomize.current.thumbFrame
