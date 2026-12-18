@@ -308,11 +308,14 @@ fun MiniPlayer(
     slim: Boolean = false,
     /** Floating mode: a button that folds this mini player into a draggable bubble. */
     onMinimize: (() -> Unit)? = null,
+    /** The X button: closes (stops) the player this mini shows. Null hides it. */
+    onClose: (() -> Unit)? = null,
 ) {
     val status by coordinator.player.status.collectAsStateWithLifecycle()
     val progress by coordinator.player.progress.collectAsStateWithLifecycle()
     val queue by coordinator.player.queue.collectAsStateWithLifecycle()
     val item = queue.currentItem ?: return
+    val dismiss = rememberMiniDismiss(onClose)
 
     val density = LocalDensity.current
     var colH by remember { mutableIntStateOf(0) }
@@ -322,7 +325,7 @@ fun MiniPlayer(
             coordinator.player.stop()
             coordinator.player.clearQueue()
         },
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().then(dismiss.modifier),
         commitFractionOfHeight = 1f / 3f,
         restingShadow = true,
         enabled = platformUsesTouch && !desktopLayoutHole,
@@ -343,7 +346,14 @@ fun MiniPlayer(
             Column(
                 Modifier.weight(1f)
                     .background(glassSurface())
-                    .animateContentSize()
+                    .liquidMelt()
+                    .animateContentSize(
+                        if (LocalCustomize.current.liquidAnim) {
+                            androidx.compose.animation.core.spring<androidx.compose.ui.unit.IntSize>(dampingRatio = 0.62f, stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow)
+                        } else {
+                            androidx.compose.animation.core.spring<androidx.compose.ui.unit.IntSize>(stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow)
+                        },
+                    )
                     .onSizeChanged { colH = it.height },
             ) {
                 MiniProgress({ progress }, Modifier.fillMaxWidth().height(4.dp))
@@ -372,13 +382,13 @@ fun MiniPlayer(
                     }
                     if (!compact) IconButton(
                         onClick = { coordinator.player.skipPrev() },
-                        modifier = Modifier.a11yActionLabel(stringResource(Res.string.cd_previous)),
+                        modifier = Modifier.liquidPress().a11yActionLabel(stringResource(Res.string.cd_previous)),
                     ) {
                         Icon(Icons.Default.SkipPrevious, null, tint = DesignColors.InkMuted)
                     }
                     IconButton(
                         onClick = { coordinator.player.togglePlay() },
-                        modifier = Modifier.a11yActionLabel(
+                        modifier = Modifier.liquidPress(0.10f).a11yActionLabel(
                             stringResource(if (status.showsPause()) Res.string.cd_pause else Res.string.cd_play),
                         ),
                     ) {
@@ -390,16 +400,18 @@ fun MiniPlayer(
                     }
                     if (!compact) IconButton(
                         onClick = { coordinator.player.skipNext() },
-                        modifier = Modifier.a11yActionLabel(stringResource(Res.string.cd_next)),
+                        modifier = Modifier.liquidPress().a11yActionLabel(stringResource(Res.string.cd_next)),
                     ) {
                         Icon(Icons.Default.SkipNext, null, tint = DesignColors.InkMuted)
                     }
                     if (onMinimize != null && !compact) IconButton(
                         onClick = onMinimize,
-                        modifier = Modifier.a11yActionLabel(stringResource(Res.string.cd_minimize)),
+                        modifier = Modifier.liquidPress().a11yActionLabel(stringResource(Res.string.cd_minimize)),
                     ) {
                         Icon(Icons.Default.Circle, null, tint = DesignColors.InkSecondary, modifier = Modifier.size(14.dp))
                     }
+                    // The X: on every mini player (compact too), so a deck can always be dismissed.
+                    if (onClose != null) MiniCloseButton(dismiss::dismiss)
                 }
             }
         }

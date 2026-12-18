@@ -1,6 +1,24 @@
 package io.ymusic.ui
 
 import androidx.compose.animation.core.Animatable
+import io.ymusic.settings.put
+import io.ymusic.settings.AppSettings
+import androidx.compose.runtime.rememberUpdatedState
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.delay
+import io.ymusic.player.isEnded
+import io.ymusic.player.PlaybackState
+import io.ymusic.imageloader.ImageRequest
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.pager.PagerDefaults
+import androidx.compose.foundation.layout.Row
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -82,6 +100,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.jetbrains.compose.resources.stringResource
@@ -113,6 +132,14 @@ fun ShortsScreen(
     // Leaving the tab parks the Short and gives the player back to whatever was playing before.
     DisposableEffect(dual) { onDispose { dual.leaveShorts() } }
 
+    // The "Auto" checkbox: on, a Short plays once and the pager scrolls on by itself; off, it loops.
+    val autoScroll = LocalCustomize.current.shortsAutoScroll
+    LaunchedEffect(autoScroll, dual) { dual.setAutoAdvance(autoScroll) }
+    val player = coordinator.player
+    val loader = LocalImageLoader.current
+    val thumbFrame = LocalCustomize.current.thumbFrame
+    val liquid = LocalCustomize.current.liquidAnim
+
     Box(Modifier.fillMaxSize()) {
         when {
             list == null -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator(color = DesignColors.Accent) }
@@ -126,11 +153,56 @@ fun ShortsScreen(
             }
             else -> key(state) {
                 val pager = rememberPagerState(initialPage = state.page.coerceIn(0, list.size - 1)) { list.size }
+                var pageSize by remember { mutableStateOf(IntSize.Zero) }
                 LaunchedEffect(pager, state) {
-                    snapshotFlow { pager.settledPage }.collect { page ->
+                    snapshotFlow { pager.settledPage }.collectLatest { page ->
                         state.page = page
-                        state.items?.getOrNull(page)?.let { dual.openShort(it) }
-                        if (page >= (state.items?.size ?: 0) - 4) state.more()
+                        val shorts = state.items ?: return@collectLatest
+                        shorts.getOrNull(page)?.let { dual.openShort(it) }
+                        // The next batch is fetched well before the end, in its own coroutine: a swipe can
+                        // cancel this block, never the fetch — so scrolling on never waits for (or restarts) a load.
+                        if (page >= shorts.size - 6) scope.launch { state.more() }
+                        // Once this Short is really playing, warm the next one's stream (BotGuard / PO token /
+                        // format list) in the background, so the swipe starts it at once instead of loading.
+                        val next = shorts.getOrNull(page + 1) ?: return@collectLatest
+                        delay(700)
+                        withTimeoutOrNull(10_000L) {
+                            player.status.first { st -> (st.state as? PlaybackState.Prepared)?.let { !it.buffering } == true }
+                        }
+                        if (dual.active == DualPlayback.Slot.Shorts) player.preload(next.toYtMedia())
+                    }
+                }
+                // Pictures of the Shorts ahead (and the one behind) are fetched before the pager gets there, so a
+                // swipe never shows a grey page waiting for its thumbnail.
+                LaunchedEffect(pager, state, loader, pageSize, thumbFrame) {
+                    if (loader == null || pageSize.width <= 0 || pageSize.height <= 0) return@LaunchedEffect
+                    snapshotFlow { pager.settledPage }.collect { page ->
+                        val shorts = state.items ?: return@collect
+                        for (i in (page - 1)..(page + 4)) {
+                            val thumbs = shorts.getOrNull(i)?.thumbs ?: continue
+                            val request = thumbRequestSources(thumbs)?.let { applyThumbFrame(thumbs, it, thumbFrame) } ?: continue
+                            loader.prefetch(ImageRequest(request.first, request.second, pageSize))
+                        }
+                    }
+                }
+                // Auto-scroll: the Short ended (loop is off while the checkbox is ticked) -> glide to the next one.
+                LaunchedEffect(pager, state, autoScroll) {
+                    if (!autoScroll) return@LaunchedEffect
+                    player.status.map { it.state.isEnded() }.distinctUntilChanged().collect { ended ->
+                        if (!ended || dual.active != DualPlayback.Slot.Shorts) return@collect
+                        val next = pager.settledPage + 1
+                        if (next < (state.items?.size ?: 0)) {
+                            pager.animateScrollToPage(next)
+                        } else {
+                            state.more()
+                            if (pager.settledPage + 1 < (state.items?.size ?: 0)) {
+                                pager.animateScrollToPage(pager.settledPage + 1)
+                            } else {
+                                // Nothing further yet: replay this one rather than stall on its last frame.
+                                player.seekTo(0L)
+                                player.play()
+                            }
+                        }
                     }
                 }
                 // A Short tapped on Home: it is already first in the feed; scroll there and play it.
@@ -144,8 +216,13 @@ fun ShortsScreen(
                 }
                 VerticalPager(
                     pager,
-                    Modifier.fillMaxSize().padding(bottom = LocalMiniPlayerInset.current),
-                    beyondViewportPageCount = 1,
+                    Modifier.fillMaxSize().padding(bottom = LocalMiniPlayerInset.current).onSizeChanged { pageSize = it },
+                    beyondViewportPageCount = 2,
+                    flingBehavior = if (liquid) {
+                        PagerDefaults.flingBehavior(state = pager, snapAnimationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow))
+                    } else {
+                        PagerDefaults.flingBehavior(state = pager)
+                    },
                 ) { page ->
                     ShortsPage(
                         graph, coordinator, dual, list[page], pager.settledPage == page, scope,
@@ -155,10 +232,18 @@ fun ShortsScreen(
             }
         }
         // Chips float over the picture, as the tab strip does on YouTube.
-        Box(
+        Row(
             Modifier.align(Alignment.TopStart).fillMaxWidth()
                 .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent))),
-        ) { ShortsChipRow(chip) { hub.chip = it } }
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.weight(1f)) { ShortsChipRow(chip) { hub.chip = it } }
+            ShortsAutoToggle(
+                checked = autoScroll,
+                onChange = { on -> scope.launch { graph.settings.put(AppSettings.shortsAutoScroll, on) } },
+                modifier = Modifier.padding(end = 12.dp),
+            )
+        }
     }
     commentsFor?.let { id ->
         VideoDetailsDialog(
@@ -189,6 +274,7 @@ private fun ShortsPage(
     var rating by remember(item.id) { mutableStateOf<String?>(null) }
     LaunchedEffect(item.id, active) {
         if (active && details == null) {
+            delay(900) // the stream load goes first; counts and rate tokens are not needed to start playing
             details = runCatching { graph.engines.extractVideoDetails(item.id, graph.logger?.fork("ShortsDetails")) }.getOrNull()
             rating = details?.likeStatus
         }
@@ -259,6 +345,16 @@ private fun ShortsPage(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(260.dp)
                 .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.65f)))),
         )
+        val loadingStream = active && shortsOwnsPlayer && when (val st = status.state) {
+            is PlaybackState.Prepared -> st.buffering
+            is PlaybackState.Error -> false
+            else -> true
+        }
+        if (loadingStream) {
+            CircularProgressIndicator(
+                Modifier.align(Alignment.Center).size(42.dp), color = Color.White.copy(alpha = 0.9f), strokeWidth = 3.dp,
+            )
+        }
         if (active && (!status.playWhenReady || !shortsOwnsPlayer)) {
             Icon(
                 Icons.Filled.PlayArrow, null, tint = Color.White.copy(alpha = 0.85f),
@@ -358,11 +454,19 @@ private fun ShortsProgress(coordinator: PlaybackCoordinator, modifier: Modifier 
 
 @Composable
 private fun RailAction(icon: ImageVector, label: String, on: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    val pop by animateFloatAsState(
+        if (on && LocalCustomize.current.liquidAnim) 1.25f else 1f,
+        spring(dampingRatio = 0.35f, stiffness = Spring.StiffnessMedium),
+        label = "railPop",
+    )
     Column(
-        Modifier.alpha(if (enabled) 1f else 0.5f).clip(CircleShape).clickable(enabled = enabled, onClick = onClick),
+        Modifier.alpha(if (enabled) 1f else 0.5f).liquidPress().clip(CircleShape).clickable(enabled = enabled, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(icon, null, tint = if (on) DesignColors.Accent else Color.White, modifier = Modifier.size(30.dp))
+        Icon(
+            icon, null, tint = if (on) DesignColors.Accent else Color.White,
+            modifier = Modifier.size(30.dp).graphicsLayer { scaleX = pop; scaleY = pop },
+        )
         if (label.isNotBlank()) Text(label, style = TextStyle(fontSize = 11.sp, color = Color.White), maxLines = 1)
     }
 }

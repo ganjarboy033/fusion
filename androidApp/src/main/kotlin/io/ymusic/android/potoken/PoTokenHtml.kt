@@ -6,6 +6,17 @@ package io.ymusic.android.potoken
  */
 internal const val PO_TOKEN_HTML = """<!DOCTYPE html>
 <html lang="en"><head><title></title><script>
+// BotGuard's interpreter is run through new Function(...) and sets script sources: under Trusted Types that throws
+// unless a default policy exists. YTPRO installs exactly this before its BotGuard page runs, so do the same.
+if (window.trustedTypes && window.trustedTypes.createPolicy && !window.trustedTypes.defaultPolicy) {
+  try {
+    window.trustedTypes.createPolicy('default', {
+      createHTML: function (s) { return s; },
+      createScriptURL: function (s) { return s; },
+      createScript: function (s) { return s; }
+    });
+  } catch (e) { }
+}
 function loadBotGuard(challengeData) {
   this.vm = this[challengeData.globalName];
   this.program = challengeData.program;

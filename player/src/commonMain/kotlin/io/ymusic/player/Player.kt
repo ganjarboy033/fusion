@@ -98,6 +98,12 @@ interface Player {
      *  or ended; otherwise it plays on, resumes when paused, or keeps loading (a repeat tap). */
     fun playAt(index: Int)
 
+    /**
+     * Warm [item] (resolve its stream, run the PO-token / BotGuard step) WITHOUT interrupting what plays now, so a
+     * later load of the same item starts at once. Best effort; the default does nothing.
+     */
+    fun preload(item: PlayableItem) {}
+
     fun play()
 
     fun pause()

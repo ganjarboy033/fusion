@@ -1,0 +1,58 @@
+<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Untukmu</title><style>
+body{margin:0;min-height:100vh;background:#3b1836;color:#fff4ec;font:18px/1.7 Georgia,serif;text-align:center;display:flex;align-items:center;justify-content:center;overflow-x:hidden}
+section{display:none;padding:28px;max-width:420px}section.on{display:block}
+h1{font-size:2rem;line-height:1.25;font-weight:400}
+button{font:inherit;border:0;border-radius:30px;padding:12px 28px;margin-top:22px;background:#ffc2cf;color:#3b1836}
+.kado{font-size:110px;background:none;padding:0;animation:g 1.6s infinite}
+@keyframes g{80%{transform:none}85%{transform:rotate(-9deg)}90%{transform:rotate(9deg)}}
+.lilin{display:flex;justify-content:center;gap:22px}.lilin button{background:none;padding:0;font-size:38px;margin:0}
+.kue{font-size:130px;line-height:1}
+.kartu{display:block;width:100%;margin-top:12px}
+img{max-width:80%;border:10px solid #fff;border-bottom-width:36px;transform:rotate(-3deg)}
+i.c{position:fixed;top:-20px;width:9px;height:14px;animation:j 3s linear forwards}@keyframes j{to{transform:translateY(110vh) rotate(720deg)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}i.c{display:none}}
+#map{display:none;position:fixed;inset:0;overflow:hidden;background:#3b1836;z-index:5}
+#dunia{position:absolute;left:0;top:0;transform-origin:0 0;transition:transform .6s cubic-bezier(.8,0,.15,1)}
+#dunia>*{position:absolute;white-space:nowrap;margin:0;font:900 56px/1 sans-serif}
+#dunia>img{width:240px;height:320px;object-fit:cover;border:8px solid #fff;transform:none;max-width:none}
+</style></head><body>
+<section class="on"><h1>Ada kado kecil buat <span class="n"></span></h1><button class="kado" aria-label="Buka kado">🎁</button><p>Ketuk kadonya</p></section>
+<section><h1>Tiup lilinnya</h1><p>Buat harapan dulu, lalu ketuk setiap api.</p><div class="lilin"><button>🔥</button><button>🔥</button><button>🔥</button></div><div class="kue">🎂</div></section>
+<section><h1>Selamat ulang tahun, <span class="n"></span>!</h1><img src="foto.jpg" alt="Foto kita" onerror="this.remove()"><p id="s"></p><button class="lanjut">Masih ada lagi</button></section>
+<section><h1>Kenapa kamu istimewa</h1><p>Buka satu per satu.</p><div id="a"></div><button class="lanjut">Kado terakhir</button></section>
+<section><h1>Kupon satu permintaan</h1><p>💌<br>Berlaku sepanjang tahun. Tunjukkan layar ini ke <span class="d"></span>, dan permintaanmu akan diusahakan.</p><button id="u">Ulangi dari awal</button></section>
+<div id="map"><div id="dunia"></div><button id="lewati" style="position:absolute;right:16px;bottom:24px;font-size:14px;padding:6px 16px;opacity:.7">Lewati</button></div>
+<audio id="m" src="lagu.m4a"></audio>
+<script>window.KADO={nama:"Sayang",dari:"aku",surat:"Selamat ulang tahun. Semoga tahun ini penuh tawa dan hal baik.",alasan:["Senyummu menular","Kamu sabar","Kamu peduli","Kamu ya kamu"]}</script>
+<script src="pesan.js"></script>
+<script>
+const K=window.KADO,S=document.querySelectorAll('section');let i=0,ac,t;
+document.querySelectorAll('.n').forEach(e=>e.textContent=K.nama);document.querySelector('.d').textContent=K.dari;
+K.alasan.forEach((x,n)=>{const b=document.createElement('button');b.className='kartu';b.textContent='Alasan '+(n+1);b.onclick=()=>b.textContent=x;a.append(b)});
+function go(n){S[i].classList.remove('on');i=n;S[i].classList.add('on');scrollTo(0,0)}
+function pesta(){for(let n=0;n<80;n++){const c=document.createElement('i');c.className='c';c.style.cssText=`left:${Math.random()*100}vw;background:hsl(${Math.random()*360},90%,70%);animation-delay:${Math.random()}s`;document.body.append(c);setTimeout(()=>c.remove(),4200)}}
+function lagu(){ac=ac||new AudioContext();ac.resume();let w=ac.currentTime+.1;
+[[392,.75],[392,.25],[440,1],[392,1],[523,1],[494,2],[392,.75],[392,.25],[440,1],[392,1],[587,1],[523,2],[392,.75],[392,.25],[784,1],[659,1],[523,1],[494,1],[440,1],[698,.75],[698,.25],[659,1],[523,1],[587,1],[523,2]].forEach(([f,d])=>{const o=ac.createOscillator(),g=ac.createGain(),l=d*.48;o.type='triangle';o.frequency.value=f;g.gain.setValueAtTime(.2,w);g.gain.exponentialRampToValueAtTime(.001,w+l);o.connect(g).connect(ac.destination);o.start(w);o.stop(w+l);w+=l})}
+function peta(selesai){
+const kata=K.kata||('HARI INI|FITRIA|DESIANTI|BASRI|disapa|'+K.nama+'|harimu|SELAMAT|ULANG TAHUN|'+K.nama+'|kamu itu|ISTIMEWA|dan aku|BERSYUKUR|ada kamu|di sini|SENYUMMU|bikin hari|JADI CERAH|tawamu|FAVORITKU|caramu|PEDULI|hal kecil|KUINGAT|saat lelah|ISTIRAHAT ya|kamu sudah|HEBAT|sejauh ini|BANGGA|sama kamu|semoga|SEHAT|selalu|semoga|BAHAGIA|tiap pagi|semoga|MIMPIMU|pelan-pelan|JADI NYATA|hujan|atau cerah|AKU ADA|buat kamu|cerita|APA SAJA|kudengarkan|jalan|BARENG|makan|BARENG|tumbuh|BARENG|terima kasih|SUDAH LAHIR|terima kasih|SUDAH BERTAHAN|tahun baru|CERITA BARU|doaku|MENYERTAIMU|tetaplah|JADI KAMU|yang manis|DAN BERANI|selamat|MERAYAKAN|dirimu|'+K.nama).split('|');
+const jeda=(K.tempo||2600)/1000,dur=m.duration||224,N=Math.ceil(dur/jeda),warna=['#fff4ec','#ffc2cf','#ffd66b','#9fd8ff'];
+dunia.textContent='';let w=0,f=0;
+const P=Array.from({length:N},(_,n)=>{const foto=n%5==4,e=document.createElement(foto?'img':'p');
+if(foto)e.src='f'+(f++%6+1)+'.jpg';else{e.textContent=kata[w++%kata.length];e.style.color=warna[n%4]}
+const b=Math.floor(n/6),x=(b%2?5-n%6:n%6)*620,y=b*560+(n%2)*90,r=[0,-90,0,90,8,-8][n%6];
+e.style.left=x+'px';e.style.top=y+'px';e.style.transform=`translate(-50%,-50%) rotate(${r}deg)`;dunia.append(e);return{e,x,y,r}});
+map.style.display='block';m.currentTime=0;m.play().catch(()=>{});
+const mulai=Date.now();let kini=-1,akhir=0;
+function tutup(){clearInterval(T);map.style.display='none';selesai()}
+lewati.onclick=tutup;
+const T=setInterval(()=>{const t=m.currentTime||(Date.now()-mulai)/1000;if(t>=dur-.5||t<akhir-5)return tutup();akhir=t;
+const n=Math.min(Math.floor(t/jeda),N-1);if(n==kini)return;kini=n;const o=P[n],s=Math.min(innerWidth*.8/(o.e.offsetWidth||256),innerHeight*.6/(o.e.offsetHeight||336),3);
+dunia.style.transform=`translate(${innerWidth/2}px,${innerHeight/2}px) scale(${s}) rotate(${-o.r}deg) translate(${-o.x}px,${-o.y}px)`},100)}
+function ketik(){clearInterval(t);let n=0;s.textContent='';t=setInterval(()=>{s.textContent=K.surat.slice(0,++n);if(n>=K.surat.length)clearInterval(t)},45)}
+document.querySelector('.kado').onclick=()=>{m.loop=true;m.play().catch(lagu);go(1)};
+const L=document.querySelectorAll('.lilin button');
+L.forEach(b=>b.onclick=()=>{b.textContent='💨';b.disabled=true;if([...L].every(x=>x.disabled))setTimeout(()=>peta(()=>{go(2);pesta();ketik()}),700)});
+document.querySelectorAll('.lanjut').forEach(b=>b.onclick=()=>go(i+1));
+u.onclick=()=>location.reload();
+document.onvisibilitychange=()=>{if(document.hidden)m.pause();else if(m.currentTime)m.play()};
+</script></body></html>

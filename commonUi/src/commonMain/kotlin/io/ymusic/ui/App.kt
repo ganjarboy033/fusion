@@ -133,6 +133,7 @@ import io.ymusic.settings.AppSettings
 import io.ymusic.settings.flow
 import io.ymusic.settings.put
 import io.ymusic.ui.resources.Res
+import io.ymusic.ui.resources.algo_shelf
 import io.ymusic.ui.resources.captcha_verify
 import io.ymusic.ui.resources.coming_soon
 import io.ymusic.ui.resources.discover_needs_account
@@ -164,6 +165,7 @@ import io.ymusic.ui.resources.tab_top_tracks
 import io.ymusic.ui.resources.yt_playlist_sign_in
 import kmpcommon.log.Logger
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filter
@@ -283,7 +285,10 @@ fun App(
                     LocalGlassTheme provides (isMaqyrenTheme(themePref) || isNexoraTheme(themePref)),
                     LocalGlassAlpha provides (glassPref / 100f).coerceIn(0.3f, 1f),
                 ) {
-                    AppRoot(graph, section, catalogue, uriFailures = uriHandler.failures, onSection = { section = it })
+                    androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
+                        AppRoot(graph, section, catalogue, uriFailures = uriHandler.failures, onSection = { section = it })
+                        if (themePref == "nx_snow") SnowOverlay()
+                    }
                 }
             } }
         }
@@ -1345,6 +1350,7 @@ private fun AppRoot(
                                         surface = if (needsSurface && !nowPlayingOpen && section != AppSection.Shorts) graph.playerSurface else null,
                                         onExpand = { graph.pip.nowPlayingOpen.value = true },
                                         modifier = mod.onSizeChanged { miniHeightPx = it.height },
+                                        onClose = { if (dual.active == DualPlayback.Slot.Shorts) dual.closeShorts() else dual.closeMain() },
                                     )
                                 }
                                 if (desktopLayoutHole) {
@@ -1381,7 +1387,7 @@ private fun AppRoot(
                                     // scrolling and skipping its ⋮; with one on, the content ends above the bar instead.
                                     val contentEndsAboveMini = rememberTouchExplorationEnabled()
                                     // One definition of the live mini player, used by the bottom stack and the floating decks.
-                                    val liveMini: @Composable (Boolean, (() -> Unit)?) -> Unit = { compact, onMinimize ->
+                                    val liveMini: @Composable (Boolean, (() -> Unit)?, (() -> Unit)?) -> Unit = { compact, onMinimize, onClose ->
                                         StyledLiveMini(
                                             style = custom.miniStyle,
                                             coordinator = coordinator,
@@ -1391,6 +1397,7 @@ private fun AppRoot(
                                             compact = compact,
                                             slim = custom.miniType == 2,
                                             onMinimize = onMinimize,
+                                            onClose = onClose,
                                         )
                                     }
                                     Box(Modifier.fillMaxSize()) {
@@ -1427,7 +1434,12 @@ private fun AppRoot(
                                                 miniCompact = miniCompact || custom.miniType >= 1,
                                                 navVisible = custom.showBottomNav && (custom.fixedNav || !scrolledDown),
                                                 compactNav = custom.navCompact,
-                                                mini = { compact -> liveMini(compact, null) },
+                                                // The bottom stack shows whichever deck owns the player; its X closes that deck.
+                                                mini = { compact ->
+                                                    liveMini(compact, null) {
+                                                        if (dual.active == DualPlayback.Slot.Shorts) dual.closeShorts() else dual.closeMain()
+                                                    }
+                                                },
                                                 modifier = Modifier.align(Alignment.BottomCenter).onSizeChanged { miniHeightPx = it.height },
                                             )
                                             // Floating mode: the Main and Shorts mini players are free-standing decks
@@ -1441,7 +1453,7 @@ private fun AppRoot(
                                                     shortsDock = shortsDock,
                                                     miniStyle = custom.miniStyle,
                                                     onExpand = { graph.pip.nowPlayingOpen.value = true },
-                                                    liveMini = { onMinimize -> liveMini(miniCompact || custom.miniType >= 1, onMinimize) },
+                                                    liveMini = { onMinimize, onClose -> liveMini(miniCompact || custom.miniType >= 1, onMinimize, onClose) },
                                                 )
                                             }
                                         }
@@ -1725,11 +1737,14 @@ private fun DiscoverFeed(
         val customize = LocalCustomize.current
         val homeChip = if (tab == DiscoverTab.Home && customize.homeChips) chipState else HomeChip.All
         val shortsOnHome = customize.shortsOnHome
+        val algoRaw by remember(graph) { graph.settings.flow(AppSettings.algoInterests) }.collectAsStateWithLifecycle()
+        val interests = algoInterestsOf(algoRaw)
+        val interestKey = interests.joinToString("|")
         val localFeed = tab == DiscoverTab.Recommended || tab == DiscoverTab.TopTracks
         // Cached per tab (and on the app scope): coming back to the tab — or back from
         // search / a detail page — shows the feed as it was, no reload. Re-keyed on loginEpoch so a
         // sign-in/out rebuilds the feed under the new (personalized/anonymous) identity.
-        val session = remember(tab, localeEpoch, loginEpoch, homeChip, shortsOnHome) {
+        val session = remember(tab, localeEpoch, loginEpoch, homeChip, shortsOnHome, interestKey) {
             if (localFeed) {
                 FeedSession(localScope, graph.logger?.fork(tab.name)) {
                     when (tab) {
@@ -1742,7 +1757,7 @@ private fun DiscoverFeed(
                     }
                 }.also { it.pager.refresh() }
             } else {
-                sessions.getOrPut(tab.name + ":" + homeChip.name + ":" + shortsOnHome) {
+                sessions.getOrPut(tab.name + ":" + homeChip.name + ":" + shortsOnHome + ":" + interestKey) {
                     val log = graph.logger?.fork(tab.name)
                     val home: suspend (String?, Boolean) -> YtFeedPage = { continuation, refresh ->
                         // Beranda's Shorts shelf rides along with the FIRST page only, fetched in parallel and
@@ -1753,6 +1768,27 @@ private fun DiscoverFeed(
                             val loaded = graph.engines.extractHomeFeed(continuation = continuation, logger = log, refresh = refresh)
                             Pair(loaded, pending?.await().orEmpty())
                         }
+                        // The Algorithm fields (Settings): one search per saved interest, in parallel, never allowed to
+                        // fail or delay the feed (5 s cap). No interests saved = nothing here, the feed is as usual.
+                        val interestShelves = if (tab == DiscoverTab.Home && continuation == null && homeChip == HomeChip.All && interests.isNotEmpty()) {
+                            kotlinx.coroutines.withTimeoutOrNull(5_000L) {
+                                kotlinx.coroutines.coroutineScope {
+                                    interests.map { topic ->
+                                        async {
+                                            val found = runCatching { graph.engines.search(query = topic, logger = log) }.getOrNull()
+                                                ?.sections?.flatMap { it.items }.orEmpty()
+                                                .filter { it.kind == YtFeedItem.KIND_VIDEO && !it.live && !isShortLength(it) }
+                                            if (found.size < 2) null else YtSection(
+                                                header = io.ymusic.dynamicengine.yt.YtSectionHeader(title = getString(Res.string.algo_shelf, topic)),
+                                                items = found.take(8),
+                                            )
+                                        }
+                                    }.awaitAll().filterNotNull()
+                                }
+                            }.orEmpty()
+                        } else {
+                            emptyList()
+                        }
                         val page = shelf.first
                         // Home is a music app's front door: music first (per section —
                         // reordering across sections would tear headers off their items).
@@ -1762,7 +1798,9 @@ private fun DiscoverFeed(
                             val ranked = page.sections
                                 .map { it.copy(items = homeChip.apply(rankVideoFirst(it.items))) }
                                 .filter { it.items.isNotEmpty() }
-                            page.copy(sections = weaveShortsShelf(ranked, shelf.second))
+                            val woven = weaveShortsShelf(ranked, shelf.second)
+                            // Interest shelves sit right behind the feed's first section.
+                            page.copy(sections = if (interestShelves.isEmpty() || woven.isEmpty()) woven else woven.take(1) + interestShelves + woven.drop(1))
                         } else {
                             page.copy(sections = page.sections.map { it.copy(items = rankMusicFirst(it.items)) })
                         }

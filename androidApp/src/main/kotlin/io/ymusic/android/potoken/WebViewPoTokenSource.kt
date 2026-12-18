@@ -22,6 +22,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
@@ -44,18 +45,60 @@ class WebViewPoTokenSource(context: Context) {
     private val mutex = Mutex()
     private var session: PoTokenSession? = null
 
-    /** A token bound to [videoId]. Throws [PoTokenException] when the WebView cannot make one. */
+    /** videoId -> (token, expiry): a Short re-opened, a download after the play, never re-runs the WebView. */
+    private val cache = LinkedHashMap<String, Pair<String, Long>>()
+
+    private fun cached(videoId: String): String? {
+        val hit = cache[videoId] ?: return null
+        if (System.currentTimeMillis() > hit.second) {
+            cache.remove(videoId)
+            return null
+        }
+        return hit.first
+    }
+
+    private fun remember(videoId: String, token: String) {
+        cache[videoId] = token to System.currentTimeMillis() + TOKEN_TTL_MS
+        while (cache.size > CACHE_MAX) cache.remove(cache.keys.first())
+    }
+
+    /**
+     * A token bound to [videoId]. Throws [PoTokenException] when the WebView cannot make one — after up to
+     * [MINT_ATTEMPTS] tries, each on a fresh WebView with a growing pause, because most BotGuard failures
+     * (a stale challenge, a dropped request, a WebView killed in the background) are gone on the next run.
+     */
     suspend fun mint(videoId: String): String = mutex.withLock {
         if (!VIDEO_ID.matches(videoId)) throw PoTokenException("not a video id")
-        try {
-            liveSession().generate(videoId)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            // A stale or broken WebView: one retry on a fresh one.
-            Log.w(TAG, "PO token mint failed, retrying on a new WebView: ${e.message}")
-            dropSession()
-            liveSession().generate(videoId)
+        cached(videoId)?.let { return@withLock it }
+        var failure: Exception? = null
+        for (attempt in 0 until MINT_ATTEMPTS) {
+            try {
+                val token = liveSession().generate(videoId)
+                remember(videoId, token)
+                return@withLock token
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failure = e
+                Log.w(TAG, "PO token mint try ${attempt + 1}/$MINT_ATTEMPTS failed: ${e.message}")
+                dropSession()
+                if (attempt < MINT_ATTEMPTS - 1) delay(RETRY_PAUSE_MS * (attempt + 1))
+            }
+        }
+        throw PoTokenException("BotGuard WebView failed $MINT_ATTEMPTS times: ${failure?.message}", failure)
+    }
+
+    /** Starts (and keeps) a BotGuard session in the background, so the first real mint does not wait for it. */
+    suspend fun warmUp() {
+        mutex.withLock {
+            try {
+                liveSession()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "PO token warm-up failed: ${e.message}")
+                dropSession()
+            }
         }
     }
 
@@ -74,6 +117,10 @@ class WebViewPoTokenSource(context: Context) {
     private companion object {
         const val TAG = "WebViewPoToken"
         val VIDEO_ID = Regex("[A-Za-z0-9_-]{6,20}")
+        const val MINT_ATTEMPTS = 3
+        const val RETRY_PAUSE_MS = 700L
+        const val TOKEN_TTL_MS = 15 * 60_000L
+        const val CACHE_MAX = 64
     }
 }
 
@@ -119,7 +166,7 @@ internal class PoTokenSession private constructor(
 
     @JavascriptInterface
     fun downloadAndRunBotguard() {
-        serviceRequest("https://www.youtube.com/api/jnn/v1/Create", "[ \"$REQUEST_KEY\" ]") { body ->
+        serviceRequest(CREATE_URLS, "[ \"$REQUEST_KEY\" ]") { body ->
             val challenge = parseChallengeData(body)
             webView.evaluateJavascript(
                 """try {
@@ -146,7 +193,7 @@ internal class PoTokenSession private constructor(
     @JavascriptInterface
     fun onRunBotguardResult(botguardResponse: String) {
         serviceRequest(
-            "https://www.youtube.com/api/jnn/v1/GenerateIT",
+            GENERATE_IT_URLS,
             "[ \"$REQUEST_KEY\", \"$botguardResponse\" ]",
         ) { body ->
             val (integrityToken, lifetimeSeconds) = try {
@@ -227,12 +274,25 @@ internal class PoTokenSession private constructor(
         all.forEach { it.resumeWithException(error) }
     }
 
-    /** A POST to the BotGuard service; [onBody] runs with the 200 response body. */
-    private fun serviceRequest(url: String, data: String, onBody: (String) -> Unit) {
+    /** A POST to the BotGuard service ([urls] are tried in turn); [onBody] runs with the 200 response body. */
+    private fun serviceRequest(urls: List<String>, data: String, onBody: (String) -> Unit) {
         scope.launch(exceptionHandler) {
-            val body = withContext(Dispatchers.IO) { post(url, data) }
+            val body = withContext(Dispatchers.IO) { postFirstThatAnswers(urls, data) }
             onBody(body)
         }
+    }
+
+    /** YouTube's own endpoint first, Google's WAA host second: one host refusing us must not end BotGuard. */
+    private fun postFirstThatAnswers(urls: List<String>, data: String): String {
+        var failure: Exception? = null
+        for (url in urls) {
+            try {
+                return post(url, data)
+            } catch (e: Exception) {
+                failure = e
+            }
+        }
+        throw failure ?: PoTokenException("no BotGuard endpoint")
     }
 
     private fun post(url: String, data: String): String {
@@ -242,12 +302,15 @@ internal class PoTokenSession private constructor(
             conn.connectTimeout = HTTP_TIMEOUT_MS
             conn.readTimeout = HTTP_TIMEOUT_MS
             conn.doOutput = true
+            // The same request a browser page on youtube.com makes (YTPRO sends the Referer for Google's JS too).
             mapOf(
                 "User-Agent" to USER_AGENT,
                 "Accept" to "application/json",
                 "Content-Type" to "application/json+protobuf",
                 "x-goog-api-key" to GOOGLE_API_KEY,
                 "x-user-agent" to "grpc-web-javascript/0.1",
+                "Origin" to "https://www.youtube.com",
+                "Referer" to "https://www.youtube.com/",
             ).forEach { (k, v) -> conn.setRequestProperty(k, v) }
             conn.outputStream.use { it.write(data.toByteArray(Charsets.UTF_8)) }
             if (conn.responseCode != 200) throw PoTokenException("BotGuard service answered ${conn.responseCode}")
@@ -280,9 +343,17 @@ internal class PoTokenSession private constructor(
         private const val JS_INTERFACE = "PoTokenWebView"
         private const val GOOGLE_API_KEY = "AIzaSyDyT5W0Jh49F30Pqqtyfdf7pDLFKLJoAnw"
         private const val REQUEST_KEY = "O43z0dpjhgX20SCx4KAo"
+        private val CREATE_URLS = listOf(
+            "https://www.youtube.com/api/jnn/v1/Create",
+            "https://jnn-pa.googleapis.com/\$rpc/google.internal.waa.v1.Waa/Create",
+        )
+        private val GENERATE_IT_URLS = listOf(
+            "https://www.youtube.com/api/jnn/v1/GenerateIT",
+            "https://jnn-pa.googleapis.com/\$rpc/google.internal.waa.v1.Waa/GenerateIT",
+        )
         private const val USER_AGENT =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) " +
-                "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+                "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36"
         private const val HTTP_TIMEOUT_MS = 20_000
         private const val INIT_TIMEOUT_MS = 30_000L
         private const val RENEW_MARGIN_SECONDS = 600L

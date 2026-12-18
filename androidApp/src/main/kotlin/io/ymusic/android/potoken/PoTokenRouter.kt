@@ -66,20 +66,59 @@ class PoTokenRouter(
         return first
     }
 
-    /** Once a day (auto mode): move the active provider to the next enabled one, built-in ones included. */
+    /** The order providers take turns in: the built-in order, or the user's own (arranged in Settings). */
+    private fun rotationOrder(enabled: List<String>): List<String> =
+        if (settings.flow(AppSettings.poRotCustomOrder).value) {
+            enabled
+        } else {
+            val canonical = poTokenProviderEntries(customUrls()).map { it.id }
+            canonical.filter { it in enabled }
+        }
+
+    private fun nextProvider(active: String, enabled: List<String>): String {
+        val order = rotationOrder(enabled).ifEmpty { enabled }
+        val at = order.indexOf(active)
+        return order[(at + 1) % order.size]
+    }
+
+    /**
+     * Scheduled change (auto mode): when ANY ticked interval — every N minutes, hours or days — has passed since
+     * the last change, the active provider moves to the next one in turn. Nothing ticked = no scheduled change.
+     */
     suspend fun rotateIfDue() = lock.withLock {
         if (!settings.flow(AppSettings.poTokenAuto).value) return@withLock
-        val today = (System.currentTimeMillis() / 86_400_000L).toInt()
-        val last = settings.flow(AppSettings.poTokenRotationDay).value
-        if (last == today) return@withLock
-        settings.put(AppSettings.poTokenRotationDay, today)
-        if (last == 0) return@withLock // first run: just start the clock
+        val intervals = listOfNotNull(
+            if (settings.flow(AppSettings.poRotMinOn).value) settings.flow(AppSettings.poRotMinEvery).value.coerceAtLeast(1) * 60_000L else null,
+            if (settings.flow(AppSettings.poRotHourOn).value) settings.flow(AppSettings.poRotHourEvery).value.coerceAtLeast(1) * 3_600_000L else null,
+            if (settings.flow(AppSettings.poRotDayOn).value) settings.flow(AppSettings.poRotDayEvery).value.coerceAtLeast(1) * 86_400_000L else null,
+        )
+        if (intervals.isEmpty()) return@withLock
+        val now = System.currentTimeMillis()
+        val last = settings.flow(AppSettings.poRotLastAt).value.toLongOrNull() ?: 0L
+        if (last == 0L) { // first run: just start the clock
+            settings.put(AppSettings.poRotLastAt, now.toString())
+            return@withLock
+        }
+        if (now - last < intervals.min()) return@withLock
+        settings.put(AppSettings.poRotLastAt, now.toString())
         val enabled = enabled()
         if (enabled.size < 2) return@withLock
-        val active = activeProvider(enabled)
-        val next = enabled[(enabled.indexOf(active) + 1) % enabled.size]
+        val next = nextProvider(activeProvider(enabled), enabled)
         settings.put(AppSettings.poTokenActive, next)
-        toast("PO token harian: " + label(next))
+        toast("PO token bergilir: " + label(next))
+    }
+
+    override suspend fun switchProvider(): String? = lock.withLock {
+        val enabled = enabled()
+        if (enabled.size < 2) return@withLock null
+        val next = nextProvider(activeProvider(enabled), enabled)
+        settings.put(AppSettings.poTokenActive, next)
+        label(next)
+    }
+
+    /** Starts the WebView BotGuard session early (when that provider is enabled) so the first mint is not slow. */
+    suspend fun warmUp() {
+        if (PoTokenIds.WEBVIEW in enabled()) webView.warmUp()
     }
 
     override suspend fun mint(videoId: String, engine: suspend () -> String): String {
@@ -91,7 +130,7 @@ class PoTokenRouter(
         var failure: Exception? = null
         for (id in order) {
             try {
-                val token = withTimeoutOrNull(PROVIDER_TIMEOUT_MS) { mintWith(id, videoId, engine) }
+                val token = withTimeoutOrNull(PROVIDER_TIMEOUT_MS) { mintWithRetry(id, videoId, engine) }
                 if (token.isNullOrBlank()) {
                     failure = failure ?: IllegalStateException("${label(id)}: tidak ada token")
                     continue
@@ -108,6 +147,18 @@ class PoTokenRouter(
             }
         }
         throw failure ?: IllegalStateException("no PO token provider")
+    }
+
+    /** One more try on the same provider after a short pause: a single dropped request must not fail the provider. */
+    private suspend fun mintWithRetry(id: String, videoId: String, engine: suspend () -> String): String? {
+        return try {
+            mintWith(id, videoId, engine)
+        } catch (c: CancellationException) {
+            throw c
+        } catch (e: Exception) {
+            kotlinx.coroutines.delay(400)
+            mintWith(id, videoId, engine)
+        }
     }
 
     private suspend fun mintWith(id: String, videoId: String, engine: suspend () -> String): String? = when {

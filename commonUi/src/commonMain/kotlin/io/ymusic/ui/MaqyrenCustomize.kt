@@ -3,6 +3,7 @@ package io.ymusic.ui
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -93,6 +94,29 @@ import io.ymusic.ui.resources.cz_mini_minimal
 import io.ymusic.ui.resources.cz_mini_minimal2
 import io.ymusic.ui.resources.cz_mini_type
 import io.ymusic.ui.resources.cz_liquid_glass
+import io.ymusic.ui.resources.cz_liquid_anim
+import io.ymusic.ui.resources.cz_algo
+import io.ymusic.ui.resources.algo_hint
+import io.ymusic.ui.resources.algo_field
+import io.ymusic.ui.resources.algo_placeholder
+import io.ymusic.ui.resources.algo_save
+import io.ymusic.ui.resources.algo_delete
+import io.ymusic.ui.resources.algo_saved
+import io.ymusic.ui.resources.algo_deleted
+import io.ymusic.ui.resources.po_retry_title
+import io.ymusic.ui.resources.po_rot_title
+import io.ymusic.ui.resources.po_rot_every
+import io.ymusic.ui.resources.po_rot_min
+import io.ymusic.ui.resources.po_rot_hour
+import io.ymusic.ui.resources.po_rot_day
+import io.ymusic.ui.resources.po_rot_round
+import io.ymusic.ui.resources.po_rot_custom
+import io.ymusic.ui.resources.po_rot_hint
+import io.ymusic.ui.resources.po_move_up
+import io.ymusic.ui.resources.po_retry_on
+import io.ymusic.ui.resources.po_retry_resume
+import io.ymusic.ui.resources.po_retry_switch
+import io.ymusic.ui.resources.cz_shorts_autoscroll
 import io.ymusic.ui.resources.cz_tab_names
 import io.ymusic.ui.resources.cz_top_badge
 import io.ymusic.ui.resources.cz_effects
@@ -167,6 +191,8 @@ data class CustomizePrefs(
     val miniFloating: Boolean = true,
     val miniStyle: Int = 0,
     val materialPlayer: Boolean = true,
+    val shortsAutoScroll: Boolean = false,
+    val liquidAnim: Boolean = true,
 ) {
     /**
      * THE getter every list renders through. A page's OWN choice (Cards / List) wins and never looks
@@ -248,11 +274,13 @@ fun rememberCustomizePrefs(graph: AppGraph): CustomizePrefs {
     val miniFloating by remember(graph) { graph.settings.flow(AppSettings.miniFloating) }.collectAsStateWithLifecycle()
     val miniStyle by remember(graph) { graph.settings.flow(AppSettings.miniStyle) }.collectAsStateWithLifecycle()
     val materialPlayer by remember(graph) { graph.settings.flow(AppSettings.materialPlayer) }.collectAsStateWithLifecycle()
+    val shortsAuto by remember(graph) { graph.settings.flow(AppSettings.shortsAutoScroll) }.collectAsStateWithLifecycle()
+    val liquidAnim by remember(graph) { graph.settings.flow(AppSettings.liquidAnim) }.collectAsStateWithLifecycle()
     val perPage = VideoPage.entries.filter { it != VideoPage.Other }.associate { p ->
         val v by remember(graph) { graph.settings.flow(AppSettings.videoLayoutPage(p.key)) }.collectAsStateWithLifecycle()
         p.key to v
     }
-    return CustomizePrefs(rows, shorts, frame, plist, layout, perPage, dl, chips, names, badge, badgeText, liquid, miniType.coerceIn(0, 3), fixedNav, progressGlow, tabGlow, watchedLine, haptics, shelfMode.coerceIn(0, 2), showNav, navCompact, miniFloating, miniStyle.coerceIn(0, 3), materialPlayer)
+    return CustomizePrefs(rows, shorts, frame, plist, layout, perPage, dl, chips, names, badge, badgeText, liquid, miniType.coerceIn(0, 3), fixedNav, progressGlow, tabGlow, watchedLine, haptics, shelfMode.coerceIn(0, 2), showNav, navCompact, miniFloating, miniStyle.coerceIn(0, 3), materialPlayer, shortsAuto, liquidAnim)
 }
 
 /**
@@ -270,7 +298,7 @@ internal fun applyThumbFrame(
     return (base.first + "#frame$frame") to (listOf(ImageSource(url, 1280, 720)) + base.second)
 }
 
-private enum class CzPage { Hub, Theme, HomeLists, Watch, Tabs, Effects, PoToken }
+private enum class CzPage { Hub, Theme, HomeLists, Watch, Tabs, Effects, PoToken, Algo }
 
 @Composable
 fun CustomizeEntryRow(onClick: () -> Unit) = HubRow(Res.string.cz_title, stringResource(Res.string.cz_customize_summary), onClick)
@@ -320,6 +348,7 @@ fun CustomizationScreen(graph: AppGraph, onBack: () -> Unit) {
         CzPage.Tabs -> Res.string.cz_tabs
         CzPage.Effects -> Res.string.cz_effects
         CzPage.PoToken -> Res.string.cz_potoken
+        CzPage.Algo -> Res.string.cz_algo
     }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -337,6 +366,7 @@ fun CustomizationScreen(graph: AppGraph, onBack: () -> Unit) {
                     HubRow(Res.string.cz_tabs, null) { page = CzPage.Tabs }
                     HubRow(Res.string.cz_effects, null) { page = CzPage.Effects }
                     HubRow(Res.string.cz_potoken, null) { page = CzPage.PoToken }
+                    HubRow(Res.string.cz_algo, null) { page = CzPage.Algo }
                 }
                 CzPage.Theme -> {
                     val theme by remember(graph) { graph.settings.flow(AppSettings.theme) }.collectAsStateWithLifecycle()
@@ -346,7 +376,13 @@ fun CustomizationScreen(graph: AppGraph, onBack: () -> Unit) {
                         style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = DesignColors.Ink),
                         modifier = Modifier.padding(horizontal = DesignSpacing.SettingsRowHorizontal, vertical = 10.dp),
                     )
-                    NexoraThemePicker(theme) { v -> set { graph.settings.put(AppSettings.theme, v) } }
+                    val hiddenThemes by remember(graph) { graph.settings.flow(AppSettings.hiddenThemes) }.collectAsStateWithLifecycle()
+                    NexoraThemePicker(
+                        current = theme,
+                        hiddenCsv = hiddenThemes,
+                        onHide = { id -> set { graph.settings.put(AppSettings.hiddenThemes, (parseIdList(hiddenThemes) + id).distinct().joinToString(",")) } },
+                        onRestore = { set { graph.settings.put(AppSettings.hiddenThemes, "") } },
+                    ) { v -> set { graph.settings.put(AppSettings.theme, v) } }
                     val nxMode by remember(graph) { graph.settings.flow(AppSettings.nexoraMode) }.collectAsStateWithLifecycle()
                     Choice(
                         Res.string.cz_nexora_mode,
@@ -428,13 +464,72 @@ fun CustomizationScreen(graph: AppGraph, onBack: () -> Unit) {
                     MaqyrenToggleRow(Res.string.settings_mini_shrink, shrink) { v -> set { graph.settings.put(AppSettings.miniShrinkOnScroll, v) } }
                 }
                 CzPage.PoToken -> PoTokenPage(graph)
+                CzPage.Algo -> AlgoPage(graph)
                 CzPage.Effects -> {
                     MaqyrenToggleRow(Res.string.cz_progress_glow, prefs.progressGlow) { v -> set { graph.settings.put(AppSettings.progressGlow, v) } }
                     MaqyrenToggleRow(Res.string.cz_watched_line, prefs.watchedLine) { v -> set { graph.settings.put(AppSettings.watchedLine, v) } }
                     MaqyrenToggleRow(Res.string.cz_haptics, prefs.haptics) { v -> set { graph.settings.put(AppSettings.haptics, v) } }
                     MaqyrenToggleRow(Res.string.cz_liquid_glass, prefs.liquidGlass) { v -> set { graph.settings.put(AppSettings.liquidGlass, v) } }
+                    MaqyrenToggleRow(Res.string.cz_liquid_anim, prefs.liquidAnim) { v -> set { graph.settings.put(AppSettings.liquidAnim, v) } }
+                    MaqyrenToggleRow(Res.string.cz_shorts_autoscroll, prefs.shortsAutoScroll) { v -> set { graph.settings.put(AppSettings.shortsAutoScroll, v) } }
                     MaqyrenToggleRow(Res.string.cz_download_chip, prefs.downloadChip) { v -> set { graph.settings.put(AppSettings.downloadChip, v) } }
                 }
+            }
+        }
+    }
+}
+
+internal const val ALGO_SLOTS = 5
+
+/** The interests the Home feed is steered by (non-empty lines of `AppSettings.algoInterests`). */
+internal fun algoInterestsOf(raw: String): List<String> =
+    raw.split('\n').map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(ALGO_SLOTS)
+
+/**
+ * Settings > Customization > Algorithm: [ALGO_SLOTS] fields, each with its own Save and Delete. What is saved
+ * becomes a shelf on Home ("Untuk Anda: <field>"); empty fields change nothing, the feed stays the default.
+ */
+@Composable
+private fun AlgoPage(graph: AppGraph) {
+    val scope = rememberCoroutineScope()
+    val snackbar = LocalSnackbar.current
+    val raw by remember(graph) { graph.settings.flow(AppSettings.algoInterests) }.collectAsStateWithLifecycle()
+    val saved = raw.split('\n').let { lines -> List(ALGO_SLOTS) { lines.getOrNull(it)?.trim().orEmpty() } }
+    fun store(slot: Int, value: String, toast: suspend () -> String) {
+        val next = saved.toMutableList()
+        next[slot] = value
+        scope.launch {
+            graph.settings.put(AppSettings.algoInterests, next.joinToString("\n"))
+            showToast(toast(), snackbar)
+        }
+    }
+    Text(
+        stringResource(Res.string.algo_hint),
+        style = TextStyle(fontSize = 12.sp, color = DesignColors.InkSecondary),
+        modifier = Modifier.padding(horizontal = DesignSpacing.SettingsRowHorizontal, vertical = 8.dp),
+    )
+    for (i in 0 until ALGO_SLOTS) {
+        var draft by remember(saved[i]) { mutableStateOf(saved[i]) }
+        Column(Modifier.fillMaxWidth().padding(horizontal = DesignSpacing.SettingsRowHorizontal, vertical = 6.dp)) {
+            androidx.compose.material3.OutlinedTextField(
+                value = draft,
+                onValueChange = { draft = it.replace("\n", " ").take(60) },
+                singleLine = true,
+                label = { Text(stringResource(Res.string.algo_field, i + 1)) },
+                placeholder = { Text(stringResource(Res.string.algo_placeholder)) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                androidx.compose.material3.TextButton(
+                    onClick = { store(i, draft.trim()) { getString(Res.string.algo_saved) } },
+                    enabled = draft.trim() != saved[i],
+                    modifier = Modifier.liquidPress(),
+                ) { Text(stringResource(Res.string.algo_save)) }
+                androidx.compose.material3.TextButton(
+                    onClick = { draft = ""; store(i, "") { getString(Res.string.algo_deleted) } },
+                    enabled = saved[i].isNotEmpty() || draft.isNotEmpty(),
+                    modifier = Modifier.liquidPress(),
+                ) { Text(stringResource(Res.string.algo_delete)) }
             }
         }
     }
@@ -475,6 +570,73 @@ private fun PoTokenPage(graph: AppGraph) {
         style = TextStyle(fontSize = 12.sp, color = DesignColors.InkSecondary),
         modifier = Modifier.padding(horizontal = DesignSpacing.SettingsRowHorizontal, vertical = 2.dp),
     )
+    val retry by remember(graph) { graph.settings.flow(AppSettings.poRetryOnFail) }.collectAsStateWithLifecycle()
+    val resume by remember(graph) { graph.settings.flow(AppSettings.poRetryResume) }.collectAsStateWithLifecycle()
+    val switch by remember(graph) { graph.settings.flow(AppSettings.poRetrySwitch) }.collectAsStateWithLifecycle()
+    Text(
+        stringResource(Res.string.po_retry_title),
+        style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = DesignColors.Ink),
+        modifier = Modifier.padding(horizontal = DesignSpacing.SettingsRowHorizontal, vertical = 12.dp),
+    )
+    @Composable
+    fun CheckRow(label: String, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.Checkbox(checked = checked, onCheckedChange = onChange, enabled = enabled)
+            Text(label, style = TextStyle(fontSize = 14.sp, color = if (enabled) DesignColors.Ink else DesignColors.InkSecondary), modifier = Modifier.weight(1f).padding(horizontal = 4.dp))
+        }
+    }
+    CheckRow(stringResource(Res.string.po_retry_on), retry) { v -> scope.launch { graph.settings.put(AppSettings.poRetryOnFail, v) } }
+    CheckRow(stringResource(Res.string.po_retry_resume), resume, retry) { v -> scope.launch { graph.settings.put(AppSettings.poRetryResume, v) } }
+    CheckRow(stringResource(Res.string.po_retry_switch), switch, retry) { v -> scope.launch { graph.settings.put(AppSettings.poRetrySwitch, v) } }
+    // Scheduled change of the active provider: every N minutes / hours / days (each its own checkbox), in turn or in custom order.
+    val rotMinOn by remember(graph) { graph.settings.flow(AppSettings.poRotMinOn) }.collectAsStateWithLifecycle()
+    val rotMin by remember(graph) { graph.settings.flow(AppSettings.poRotMinEvery) }.collectAsStateWithLifecycle()
+    val rotHourOn by remember(graph) { graph.settings.flow(AppSettings.poRotHourOn) }.collectAsStateWithLifecycle()
+    val rotHour by remember(graph) { graph.settings.flow(AppSettings.poRotHourEvery) }.collectAsStateWithLifecycle()
+    val rotDayOn by remember(graph) { graph.settings.flow(AppSettings.poRotDayOn) }.collectAsStateWithLifecycle()
+    val rotDay by remember(graph) { graph.settings.flow(AppSettings.poRotDayEvery) }.collectAsStateWithLifecycle()
+    val customOrder by remember(graph) { graph.settings.flow(AppSettings.poRotCustomOrder) }.collectAsStateWithLifecycle()
+    Text(
+        stringResource(Res.string.po_rot_title),
+        style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = DesignColors.Ink),
+        modifier = Modifier.padding(horizontal = DesignSpacing.SettingsRowHorizontal, vertical = 12.dp),
+    )
+    @Composable
+    fun IntervalRow(on: Boolean, every: Int, unit: String, onOn: (Boolean) -> Unit, onEvery: (Int) -> Unit) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.Checkbox(checked = on, onCheckedChange = onOn)
+            Text(stringResource(Res.string.po_rot_every), style = TextStyle(fontSize = 14.sp, color = DesignColors.Ink))
+            var text by remember(every) { mutableStateOf(every.toString()) }
+            androidx.compose.material3.OutlinedTextField(
+                value = text,
+                onValueChange = { v ->
+                    val digits = v.filter { it.isDigit() }.take(3)
+                    text = digits
+                    digits.toIntOrNull()?.takeIf { it > 0 }?.let(onEvery)
+                },
+                singleLine = true,
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+                modifier = Modifier.width(84.dp).padding(horizontal = 8.dp),
+            )
+            Text(unit, style = TextStyle(fontSize = 14.sp, color = DesignColors.Ink))
+        }
+    }
+    IntervalRow(rotMinOn, rotMin, stringResource(Res.string.po_rot_min), { v -> scope.launch { graph.settings.put(AppSettings.poRotMinOn, v) } }) { n -> scope.launch { graph.settings.put(AppSettings.poRotMinEvery, n) } }
+    IntervalRow(rotHourOn, rotHour, stringResource(Res.string.po_rot_hour), { v -> scope.launch { graph.settings.put(AppSettings.poRotHourOn, v) } }) { n -> scope.launch { graph.settings.put(AppSettings.poRotHourEvery, n) } }
+    IntervalRow(rotDayOn, rotDay, stringResource(Res.string.po_rot_day), { v -> scope.launch { graph.settings.put(AppSettings.poRotDayOn, v) } }) { n -> scope.launch { graph.settings.put(AppSettings.poRotDayEvery, n) } }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        androidx.compose.material3.Checkbox(checked = !customOrder, onCheckedChange = { scope.launch { graph.settings.put(AppSettings.poRotCustomOrder, false) } })
+        Text(stringResource(Res.string.po_rot_round), style = TextStyle(fontSize = 14.sp, color = DesignColors.Ink), modifier = Modifier.weight(1f))
+    }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        androidx.compose.material3.Checkbox(checked = customOrder, onCheckedChange = { scope.launch { graph.settings.put(AppSettings.poRotCustomOrder, true) } })
+        Text(stringResource(Res.string.po_rot_custom), style = TextStyle(fontSize = 14.sp, color = DesignColors.Ink), modifier = Modifier.weight(1f))
+    }
+    Text(
+        stringResource(Res.string.po_rot_hint),
+        style = TextStyle(fontSize = 12.sp, color = DesignColors.InkSecondary),
+        modifier = Modifier.padding(horizontal = DesignSpacing.SettingsRowHorizontal, vertical = 2.dp),
+    )
     Text(
         stringResource(Res.string.po_providers),
         style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = DesignColors.Ink),
@@ -505,6 +667,19 @@ private fun PoTokenPage(graph: AppGraph) {
             Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
                 Text(e.label, style = TextStyle(fontSize = 14.sp, color = DesignColors.Ink))
                 Text(e.note, style = TextStyle(fontSize = 11.sp, color = DesignColors.InkSecondary))
+            }
+            if (customOrder && on && enabled.indexOf(e.id) > 0) {
+                Text(
+                    stringResource(Res.string.po_move_up),
+                    style = TextStyle(fontSize = 12.sp, color = DesignColors.InkSecondary),
+                    modifier = Modifier.clip(RoundedCornerShape(50)).clickable {
+                        scope.launch {
+                            val at = enabled.indexOf(e.id)
+                            val moved = enabled.toMutableList().also { it.add(at - 1, it.removeAt(at)) }
+                            graph.settings.put(AppSettings.poTokenProviders, moved.joinToString(","))
+                        }
+                    }.padding(horizontal = 10.dp, vertical = 6.dp),
+                )
             }
             if (isActive) {
                 Text(stringResource(Res.string.po_active), style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, color = DesignColors.Accent))

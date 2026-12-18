@@ -1106,6 +1106,7 @@ fun FeedChip(title: String, selected: Boolean, choice: Boolean = true, loading: 
     ChipTapArea(onClick, selected = selected.takeIf { choice }) { indication ->
         Row(
             Modifier
+                .liquidPress()
                 .clip(RoundedCornerShape(999.dp))
                 .background(
                     when {

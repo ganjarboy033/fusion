@@ -1,6 +1,11 @@
 package io.ymusic.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -126,13 +131,13 @@ fun BottomNavWithMiniPlayer(
     ) {
         AnimatedVisibility(
             visible = miniVisible,
-            enter = fadeIn() + expandVertically(),
-            exit = fadeOut() + shrinkVertically(),
+            enter = liquidEnter(),
+            exit = liquidExit(),
         ) { mini(miniCompact) }
         AnimatedVisibility(
             visible = navVisible,
-            enter = fadeIn() + expandVertically(),
-            exit = fadeOut() + shrinkVertically(),
+            enter = liquidEnter(),
+            exit = liquidExit(),
         ) { GlassNavBar(selected, onSelect, compactNav) }
     }
 }
@@ -152,6 +157,7 @@ private fun GlassNavBar(selected: MaqyrenNavTab?, onSelect: (MaqyrenNavTab) -> U
         Modifier.fillMaxWidth()
             .clip(shape)
             .background(if (liquid) p.SurfaceDim.copy(alpha = LocalGlassAlpha.current) else p.SurfaceDim)
+            .liquidMelt()
             .border(1.dp, glow, shape)
             .padding(horizontal = 6.dp, vertical = if (compact) 3.dp else 6.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -159,17 +165,26 @@ private fun GlassNavBar(selected: MaqyrenNavTab?, onSelect: (MaqyrenNavTab) -> U
     ) {
         MaqyrenNavTab.entries.forEach { tab ->
             val on = tab == selected
+            val animated = LocalCustomize.current.liquidAnim
+            // The highlight pill and the icon ease between tabs; the icon pops with a spring when its tab is picked.
+            val pill by animateColorAsState(if (on) p.Accent.copy(alpha = 0.16f) else Color.Transparent, label = "navPill")
+            val tint by animateColorAsState(if (on) p.Accent else p.InkSecondary, label = "navTint")
+            val pop by animateFloatAsState(
+                if (on && animated) 1.18f else 1f,
+                spring(dampingRatio = 0.38f, stiffness = Spring.StiffnessMedium),
+                label = "navPop",
+            )
             Column(
-                Modifier.weight(1f).clip(RoundedCornerShape(22.dp))
-                    .then(if (on) Modifier.background(p.Accent.copy(alpha = 0.16f)) else Modifier)
+                Modifier.weight(1f).liquidPress().clip(RoundedCornerShape(22.dp))
+                    .background(pill)
                     .clickable { tap(); onSelect(tab) }.padding(vertical = if (compact) 8.dp else 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Icon(tab.icon, null, tint = if (on) p.Accent else p.InkSecondary)
+                Icon(tab.icon, null, tint = tint, modifier = Modifier.graphicsLayer { scaleX = pop; scaleY = pop })
                 if (!compact) {
                     Text(
                         stringResource(tab.label),
-                        style = TextStyle(fontSize = 10.5.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, color = if (on) p.Accent else p.InkSecondary),
+                        style = TextStyle(fontSize = 10.5.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, color = tint),
                         maxLines = 1,
                     )
                 }

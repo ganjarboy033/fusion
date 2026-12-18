@@ -684,7 +684,18 @@ class YMusicApplication : Application() {
             // for every switch; the Settings screen reaches the same toast through platformToast.
             val poTokenRouter = io.ymusic.android.potoken.PoTokenRouter(applicationContext, shared.settings, webViewPoToken)
             io.ymusic.ui.platformToast = { message -> poTokenRouter.toast(message) }
-            CoroutineScope(SupervisorJob() + Dispatchers.Default).launch { runCatching { poTokenRouter.rotateIfDue() } }
+            io.ymusic.ui.activePoTokenRouting = poTokenRouter
+            CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
+                runCatching { poTokenRouter.rotateIfDue() }
+                // Warm the WebView BotGuard session a few seconds after start, off the first-play path.
+                kotlinx.coroutines.delay(5_000)
+                runCatching { poTokenRouter.warmUp() }
+                // The scheduled provider change (minutes / hours / days) is checked once a minute while the app lives.
+                while (true) {
+                    kotlinx.coroutines.delay(60_000)
+                    runCatching { poTokenRouter.rotateIfDue() }
+                }
+            }
             val ytResolver = YtEngineSabrSpecResolver(
                 poTokenEnabled = { shared.settings.flow(AppSettings.poTokenEnabled).value },
                 fallbackPoToken = webViewPoToken::mint,

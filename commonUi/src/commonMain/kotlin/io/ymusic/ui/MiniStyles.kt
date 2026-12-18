@@ -66,18 +66,20 @@ internal fun StyledLiveMini(
     onMinimize: (() -> Unit)?,
     /** In the bottom stack (no floating) a bubble has nothing to unfold into, so tapping it opens the player. */
     onBubbleTap: () -> Unit = onExpand,
+    /** The X on every model: closes (stops) the deck this mini player shows. Null hides the X. */
+    onClose: (() -> Unit)? = null,
 ) {
     when (style) {
-        1 -> RoundedBoxMini(coordinator, surface, onExpand, onMinimize)
-        2 -> FlatBarMini(coordinator, surface, onExpand)
-        3 -> LiveBubble(coordinator, onTap = onBubbleTap, onOpen = onExpand)
-        else -> MiniPlayer(coordinator, surface, onExpand, compact = compact, slim = slim, onMinimize = onMinimize)
+        1 -> RoundedBoxMini(coordinator, surface, onExpand, onMinimize, onClose)
+        2 -> FlatBarMini(coordinator, surface, onExpand, onClose)
+        3 -> LiveBubble(coordinator, onTap = onBubbleTap, onOpen = onExpand, onClose = onClose)
+        else -> MiniPlayer(coordinator, surface, onExpand, compact = compact, slim = slim, onMinimize = onMinimize, onClose = onClose)
     }
 }
 
 @Composable
 private fun ControlButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
-    IconButton(onClick = onClick, modifier = Modifier.a11yActionLabel(label)) {
+    IconButton(onClick = onClick, modifier = Modifier.liquidPress().a11yActionLabel(label)) {
         Icon(icon, null, tint = DesignColors.InkMuted)
     }
 }
@@ -89,15 +91,17 @@ internal fun RoundedBoxMini(
     surface: (@Composable (Modifier) -> Unit)?,
     onExpand: () -> Unit,
     onMinimize: (() -> Unit)?,
+    onClose: (() -> Unit)? = null,
 ) {
     val status by coordinator.player.status.collectAsStateWithLifecycle()
     val progress by coordinator.player.progress.collectAsStateWithLifecycle()
     val queue by coordinator.player.queue.collectAsStateWithLifecycle()
     val item = queue.currentItem ?: return
     val shape = RoundedCornerShape(26.dp)
+    val dismiss = rememberMiniDismiss(onClose)
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)
-            .clip(shape).background(glassSurface())
+        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp).then(dismiss.modifier)
+            .clip(shape).background(glassSurface()).liquidMelt()
             .border(1.dp, DesignColors.Outline.copy(alpha = 0.6f), shape)
             .clickable(onClick = onExpand),
     ) {
@@ -116,10 +120,11 @@ internal fun RoundedBoxMini(
                 }
             }
             if (onMinimize != null) {
-                IconButton(onClick = onMinimize, modifier = Modifier.a11yActionLabel(stringResource(Res.string.cd_minimize))) {
+                IconButton(onClick = onMinimize, modifier = Modifier.liquidPress().a11yActionLabel(stringResource(Res.string.cd_minimize))) {
                     Icon(Icons.Default.Circle, null, tint = DesignColors.InkSecondary, modifier = Modifier.size(14.dp))
                 }
             }
+            if (onClose != null) MiniCloseButton(dismiss::dismiss)
         }
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
@@ -129,7 +134,7 @@ internal fun RoundedBoxMini(
             ControlButton(Icons.Default.SkipPrevious, stringResource(Res.string.cd_previous)) { coordinator.player.skipPrev() }
             val playing = status.showsPause()
             Box(
-                Modifier.size(50.dp).clip(CircleShape).background(DesignColors.Accent)
+                Modifier.size(50.dp).liquidPress(0.10f).clip(CircleShape).background(DesignColors.Accent)
                     .clickable { coordinator.player.togglePlay() }
                     .a11yActionLabel(stringResource(if (playing) Res.string.cd_pause else Res.string.cd_play)),
                 contentAlignment = Alignment.Center,
@@ -148,12 +153,14 @@ internal fun FlatBarMini(
     coordinator: PlaybackCoordinator,
     surface: (@Composable (Modifier) -> Unit)?,
     onExpand: () -> Unit,
+    onClose: (() -> Unit)? = null,
 ) {
     val status by coordinator.player.status.collectAsStateWithLifecycle()
     val progress by coordinator.player.progress.collectAsStateWithLifecycle()
     val queue by coordinator.player.queue.collectAsStateWithLifecycle()
     val item = queue.currentItem ?: return
-    Column(Modifier.fillMaxWidth().background(glassSurface()).clickable(onClick = onExpand)) {
+    val dismiss = rememberMiniDismiss(onClose)
+    Column(Modifier.fillMaxWidth().then(dismiss.modifier).background(glassSurface()).liquidMelt().clickable(onClick = onExpand)) {
         MiniProgress({ progress }, Modifier.fillMaxWidth().height(3.dp))
         Row(Modifier.padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(48.dp)) { MiniArtTile(coordinator, item, surface, onExpand, Modifier.fillMaxSize(), coverOnly = true) }
@@ -173,6 +180,7 @@ internal fun FlatBarMini(
                 coordinator.player.togglePlay()
             }
             ControlButton(Icons.Default.SkipNext, stringResource(Res.string.cd_next)) { coordinator.player.skipNext() }
+            if (onClose != null) MiniCloseButton(dismiss::dismiss)
         }
     }
 }
@@ -182,13 +190,14 @@ internal fun FlatBarMini(
  * Tap = [onTap] (unfold to the full mini player), double tap = play / pause, hold = open the player.
  */
 @Composable
-internal fun LiveBubble(coordinator: PlaybackCoordinator, onTap: () -> Unit, onOpen: () -> Unit) {
+internal fun LiveBubble(coordinator: PlaybackCoordinator, onTap: () -> Unit, onOpen: () -> Unit, onClose: (() -> Unit)? = null) {
     val status by coordinator.player.status.collectAsStateWithLifecycle()
     val progress by coordinator.player.progress.collectAsStateWithLifecycle()
     val queue by coordinator.player.queue.collectAsStateWithLifecycle()
     val item = queue.currentItem ?: return
     val fraction = if (progress.durationMs > 0) (progress.positionMs.toFloat() / progress.durationMs).coerceIn(0f, 1f) else 0f
-    BubbleBody(item.displayThumbnailUrl, fraction, showPlay = !status.showsPause()) {
+    val dismiss = rememberMiniDismiss(onClose)
+    BubbleBody(item.displayThumbnailUrl, fraction, showPlay = !status.showsPause(), onClose = onClose?.let { dismiss::dismiss }, dismiss = dismiss) {
         pointerInput(Unit) {
             detectTapGestures(
                 onTap = { onTap() },
@@ -201,10 +210,11 @@ internal fun LiveBubble(coordinator: PlaybackCoordinator, onTap: () -> Unit, onO
 
 /** A parked deck's bubble: its cover and where it stopped; tapping swaps that deck back in. */
 @Composable
-internal fun SnapshotBubble(snap: SlotSnapshot, onTap: () -> Unit) {
+internal fun SnapshotBubble(snap: SlotSnapshot, onClose: (() -> Unit)? = null, onTap: () -> Unit) {
     val item = snap.current ?: return
     val fraction = if (snap.durationMs > 0) (snap.positionMs.toFloat() / snap.durationMs).coerceIn(0f, 1f) else 0f
-    BubbleBody(item.displayThumbnailUrl, fraction, showPlay = true) {
+    val dismiss = rememberMiniDismiss(onClose)
+    BubbleBody(item.displayThumbnailUrl, fraction, showPlay = true, onClose = onClose?.let { dismiss::dismiss }, dismiss = dismiss) {
         pointerInput(Unit) { detectTapGestures(onTap = { onTap() }) }
     }
 }
@@ -214,11 +224,15 @@ private fun BubbleBody(
     coverUrl: String?,
     fraction: Float,
     showPlay: Boolean,
+    onClose: (() -> Unit)? = null,
+    dismiss: MiniDismiss? = null,
     gestures: Modifier.() -> Modifier,
 ) {
     val accent = DesignColors.Accent
+    // The X sits on the bubble's corner, outside the circle's clip, so it gets its own 64 dp frame.
+    Box(Modifier.size(64.dp).then(dismiss?.modifier ?: Modifier)) {
     Box(
-        Modifier.size(64.dp).clip(CircleShape).background(Color.Black)
+        Modifier.size(64.dp).liquidPress(0.09f).clip(CircleShape).background(Color.Black)
             .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape)
             .gestures(),
         contentAlignment = Alignment.Center,
@@ -243,5 +257,7 @@ private fun BubbleBody(
                 modifier = Modifier.size(26.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)),
             )
         }
+    }
+    if (onClose != null) BubbleCloseBadge(onClose, Modifier.align(Alignment.TopEnd))
     }
 }

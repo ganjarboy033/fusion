@@ -1,0 +1,27 @@
+Salin ke akar proyek dengan path yang sama (timpa).
+
+CHANGES-LIQUID-SHORTS-POTOKEN.md
+androidApp/src/main/kotlin/io/ymusic/android/YMusicApplication.kt
+androidApp/src/main/kotlin/io/ymusic/android/potoken/PoTokenHtml.kt
+androidApp/src/main/kotlin/io/ymusic/android/potoken/PoTokenRouter.kt
+androidApp/src/main/kotlin/io/ymusic/android/potoken/WebViewPoTokenSource.kt
+commonUi/src/commonMain/composeResources/values-in/strings.xml
+commonUi/src/commonMain/composeResources/values/strings.xml
+commonUi/src/commonMain/kotlin/io/ymusic/ui/App.kt
+commonUi/src/commonMain/kotlin/io/ymusic/ui/DualMini.kt
+commonUi/src/commonMain/kotlin/io/ymusic/ui/Feed.kt
+commonUi/src/commonMain/kotlin/io/ymusic/ui/LiquidFx.kt
+commonUi/src/commonMain/kotlin/io/ymusic/ui/MaqyrenChrome.kt
+commonUi/src/commonMain/kotlin/io/ymusic/ui/MaqyrenCustomize.kt
+commonUi/src/commonMain/kotlin/io/ymusic/ui/MiniStyles.kt
+commonUi/src/commonMain/kotlin/io/ymusic/ui/NexoraThemeData.kt
+commonUi/src/commonMain/kotlin/io/ymusic/ui/NexoraThemes.kt
+commonUi/src/commonMain/kotlin/io/ymusic/ui/NowPlaying.kt
+commonUi/src/commonMain/kotlin/io/ymusic/ui/PlaybackCoordinator.kt
+commonUi/src/commonMain/kotlin/io/ymusic/ui/PoTokenRouting.kt
+commonUi/src/commonMain/kotlin/io/ymusic/ui/ShortsHub.kt
+commonUi/src/commonMain/kotlin/io/ymusic/ui/ShortsScreen.kt
+engine-js/src/logic/player/pot.ts
+player/src/commonMain/kotlin/io/ymusic/player/Player.kt
+player/src/commonMain/kotlin/io/ymusic/player/PlayerImpl.kt
+settings/src/commonMain/kotlin/io/ymusic/settings/AppSettings.kt

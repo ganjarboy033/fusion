@@ -209,13 +209,27 @@ object AppSettings {
     val miniFloating = BoolSetting("ui.miniFloating", true)
     /** Light / dark for the Nexora themes: 0 follow the system, 1 light, 2 dark. */
     val nexoraMode = IntSetting("ui.nexoraMode", 0)
+    /** Nexora theme ids the user deleted from the picker (comma separated); "Restore" empties it. */
+    val hiddenThemes = StringSetting("ui.hiddenThemes", "")
+    /** Home "algorithm": interests the feed is steered by, one per line (empty = the normal feed). */
+    val algoInterests = StringSetting("ui.algoInterests", "")
     /** Mini player model: 0 capsule, 1 rounded box, 2 flat bar, 3 bubble. */
     val miniStyle = IntSetting("ui.miniStyle", 0)
     /** Now Playing transport controls in Material style with press / play-pause animations. */
     val materialPlayer = BoolSetting("ui.materialPlayer", true)
+    /** Shorts: when a Short ends the pager scrolls to the next one by itself (off: the Short loops). */
+    val shortsAutoScroll = BoolSetting("ui.shortsAutoScroll", false)
+    /** Liquid-glass motion: the glass surfaces slowly melt and drip, and every press / open / close springs. */
+    val liquidAnim = BoolSetting("ui.liquidAnim", true)
 
     /** PO token providers: auto = fail over to the next enabled provider and rotate the active one once a day. */
     val poTokenAuto = BoolSetting("po.auto", true)
+    /** BotGuard failed during playback: load the track again by itself (up to 3 times). */
+    val poRetryOnFail = BoolSetting("po.retryOnFail", true)
+    /** On such a retry continue from where it stopped (off: start the track from the beginning). */
+    val poRetryResume = BoolSetting("po.retryResume", true)
+    /** On such a retry mint a NEW token with another provider (off: same provider, fresh BotGuard run). */
+    val poRetrySwitch = BoolSetting("po.retrySwitch", true)
     /** Enabled provider ids, comma separated (see PoTokenIds). */
     val poTokenProviders = StringSetting("po.providers", "engine,webview")
     /** The provider tried first (set by hand, by the daily rotation, or by a failover). */
@@ -224,6 +238,17 @@ object AppSettings {
     val poTokenCustomUrls = StringSetting("po.customUrls", "")
     /** Epoch day of the last daily rotation (0 = never). */
     val poTokenRotationDay = IntSetting("po.rotationDay", 0)
+    /** Scheduled change of the active PO-token provider: every N minutes / hours / days, each with its own checkbox. */
+    val poRotMinOn = BoolSetting("po.rotMinOn", false)
+    val poRotMinEvery = IntSetting("po.rotMinEvery", 30)
+    val poRotHourOn = BoolSetting("po.rotHourOn", false)
+    val poRotHourEvery = IntSetting("po.rotHourEvery", 6)
+    val poRotDayOn = BoolSetting("po.rotDayOn", true)
+    val poRotDayEvery = IntSetting("po.rotDayEvery", 1)
+    /** Off: providers take turns in the built-in order. On: in the order the user arranged (Naik buttons). */
+    val poRotCustomOrder = BoolSetting("po.rotCustomOrder", false)
+    /** Epoch millis of the last scheduled change (a string: there is no Long setting). */
+    val poRotLastAt = StringSetting("po.rotLastAt", "0")
 
     /**
      * Whether anonymous crash reports may be sent. Default OFF — reporting must never start before

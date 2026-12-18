@@ -84,6 +84,20 @@ class DualPlayback(internal val coordinator: PlaybackCoordinator) {
         private set
     private var savedLoop: LoopMode = LoopMode.None
 
+    /**
+     * Shorts "Auto" checkbox. On, a Short plays once and the pager moves to the next one when it ends; off, a Short
+     * loops until the user swipes. Read by the Shorts screen; applied to the player here.
+     */
+    var autoAdvance by mutableStateOf(false)
+        private set
+
+    private fun shortsLoop(): LoopMode = if (autoAdvance) LoopMode.None else LoopMode.One
+
+    fun setAutoAdvance(on: Boolean) {
+        autoAdvance = on
+        if (active == Slot.Shorts) player.setLoopMode(shortsLoop())
+    }
+
     /** The Shorts deck is muted; the volume it replaced is put back as soon as another deck takes over. */
     var shortsMuted by mutableStateOf(false)
         private set
@@ -128,7 +142,7 @@ class DualPlayback(internal val coordinator: PlaybackCoordinator) {
                 return
             }
             coordinator.playAll(listOf(item))
-            player.setLoopMode(LoopMode.One)
+            player.setLoopMode(shortsLoop())
             shortsSnap = null
             return
         }
@@ -141,7 +155,40 @@ class DualPlayback(internal val coordinator: PlaybackCoordinator) {
         active = Slot.Shorts
         shortsSnap = null
         coordinator.playAll(listOf(item))
-        player.setLoopMode(LoopMode.One)
+        player.setLoopMode(shortsLoop())
+    }
+
+    /** The X on the Main deck's mini player: stop it and forget its queue (a parked Main deck is just dropped). */
+    fun closeMain() {
+        if (active == Slot.Main) {
+            player.stop()
+            player.clearQueue()
+        } else {
+            mainSnap = null
+        }
+    }
+
+    /**
+     * The X on the Shorts deck's mini player. Live: the Short stops and is forgotten, and Main (if it was parked) comes
+     * back where it was, paused. Parked: its snapshot is simply dropped.
+     */
+    fun closeShorts() {
+        if (active != Slot.Shorts) {
+            shortsSnap = null
+            return
+        }
+        restoreVolume()
+        shortsSnap = null
+        val main = mainSnap
+        if (main != null) {
+            restore(main, playing = false)
+            mainSnap = null
+        } else {
+            player.stop()
+            player.clearQueue()
+        }
+        active = Slot.Main
+        player.setLoopMode(savedLoop)
     }
 
     /** The Shorts tab closed: park the Short (paused) and bring Main back where and how it was. */
@@ -179,7 +226,7 @@ class DualPlayback(internal val coordinator: PlaybackCoordinator) {
         }
         active = slot
         restore(target, playing = true)
-        player.setLoopMode(if (slot == Slot.Shorts) LoopMode.One else savedLoop)
+        player.setLoopMode(if (slot == Slot.Shorts) shortsLoop() else savedLoop)
     }
 }
 
@@ -311,8 +358,8 @@ internal fun FloatingMinis(
     /** 0 capsule · 1 rounded box · 2 flat bar · 3 bubble (always a bubble). */
     miniStyle: Int,
     onExpand: () -> Unit,
-    /** The live mini player; the argument folds it into a bubble. */
-    liveMini: @Composable (onMinimize: () -> Unit) -> Unit,
+    /** The live mini player; [onMinimize] folds it into a bubble, [onClose] is its X. */
+    liveMini: @Composable (onMinimize: () -> Unit, onClose: () -> Unit) -> Unit,
 ) {
     val queue by dual.coordinator.player.queue.collectAsStateWithLifecycle()
     val hasLive = queue.currentItem != null
@@ -328,14 +375,14 @@ internal fun FloatingMinis(
                 asBubble = mainDock.bubble || miniStyle == 3,
                 bubble = {
                     if (dual.active == DualPlayback.Slot.Main || mainSnap == null) {
-                        LiveBubble(dual.coordinator, onTap = { if (miniStyle == 3) onExpand() else mainDock.bubble = false }, onOpen = onExpand)
+                        LiveBubble(dual.coordinator, onTap = { if (miniStyle == 3) onExpand() else mainDock.bubble = false }, onOpen = onExpand, onClose = { dual.closeMain() })
                     } else {
-                        SnapshotBubble(mainSnap) { dual.swapTo(DualPlayback.Slot.Main) }
+                        SnapshotBubble(mainSnap, onClose = { dual.closeMain() }) { dual.swapTo(DualPlayback.Slot.Main) }
                     }
                 },
             ) {
-                if (dual.active == DualPlayback.Slot.Main || mainSnap == null) liveMini { mainDock.bubble = true }
-                else SnapshotMini(dual.coordinator, mainSnap) { dual.swapTo(DualPlayback.Slot.Main) }
+                if (dual.active == DualPlayback.Slot.Main || mainSnap == null) liveMini({ mainDock.bubble = true }, { dual.closeMain() })
+                else SnapshotMini(dual.coordinator, mainSnap, onClose = { dual.closeMain() }) { dual.swapTo(DualPlayback.Slot.Main) }
             }
         }
         if (showShorts) {
@@ -344,14 +391,14 @@ internal fun FloatingMinis(
                 asBubble = shortsDock.bubble || miniStyle == 3,
                 bubble = {
                     if (dual.active == DualPlayback.Slot.Shorts || shortsSnap == null) {
-                        LiveBubble(dual.coordinator, onTap = { if (miniStyle == 3) onExpand() else shortsDock.bubble = false }, onOpen = onExpand)
+                        LiveBubble(dual.coordinator, onTap = { if (miniStyle == 3) onExpand() else shortsDock.bubble = false }, onOpen = onExpand, onClose = { dual.closeShorts() })
                     } else {
-                        SnapshotBubble(shortsSnap) { dual.swapTo(DualPlayback.Slot.Shorts) }
+                        SnapshotBubble(shortsSnap, onClose = { dual.closeShorts() }) { dual.swapTo(DualPlayback.Slot.Shorts) }
                     }
                 },
             ) {
-                if (dual.active == DualPlayback.Slot.Shorts || shortsSnap == null) liveMini { shortsDock.bubble = true }
-                else SnapshotMini(dual.coordinator, shortsSnap) { dual.swapTo(DualPlayback.Slot.Shorts) }
+                if (dual.active == DualPlayback.Slot.Shorts || shortsSnap == null) liveMini({ shortsDock.bubble = true }, { dual.closeShorts() })
+                else SnapshotMini(dual.coordinator, shortsSnap, onClose = { dual.closeShorts() }) { dual.swapTo(DualPlayback.Slot.Shorts) }
             }
         }
     }
@@ -359,13 +406,14 @@ internal fun FloatingMinis(
 
 /** The parked deck's mini player: its title, a still progress line, and a play button that swaps it in. */
 @Composable
-private fun SnapshotMini(coordinator: PlaybackCoordinator, snap: SlotSnapshot, onPlay: () -> Unit) {
+private fun SnapshotMini(coordinator: PlaybackCoordinator, snap: SlotSnapshot, onClose: (() -> Unit)? = null, onPlay: () -> Unit) {
     val item = snap.current ?: return
     val shape = RoundedCornerShape(18.dp)
     val fraction = if (snap.durationMs > 0) (snap.positionMs.toFloat() / snap.durationMs).coerceIn(0f, 1f) else 0f
+    val dismiss = rememberMiniDismiss(onClose)
     Row(
-        Modifier.fillMaxWidth().clip(shape).border(1.dp, DesignColors.Outline.copy(alpha = 0.6f), shape)
-            .background(glassSurface()).clickable(onClick = onPlay),
+        Modifier.fillMaxWidth().then(dismiss.modifier).clip(shape).border(1.dp, DesignColors.Outline.copy(alpha = 0.6f), shape)
+            .background(glassSurface()).liquidMelt().clickable(onClick = onPlay),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         MiniArtTile(coordinator, item, null, onPlay, Modifier.height(56.dp).width(100.dp), coverOnly = true)
@@ -379,6 +427,7 @@ private fun SnapshotMini(coordinator: PlaybackCoordinator, snap: SlotSnapshot, o
                 Box(Modifier.fillMaxWidth(fraction).fillMaxSize().background(DesignColors.Accent))
             }
         }
-        IconButton(onClick = onPlay) { Icon(Icons.Filled.PlayArrow, null, tint = DesignColors.InkMuted) }
+        IconButton(onClick = onPlay, modifier = Modifier.liquidPress()) { Icon(Icons.Filled.PlayArrow, null, tint = DesignColors.InkMuted) }
+        if (onClose != null) MiniCloseButton(dismiss::dismiss)
     }
 }

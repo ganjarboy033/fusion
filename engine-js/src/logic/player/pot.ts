@@ -27,6 +27,20 @@ import {
 const REQUEST_KEY = "O43z0dpjhgX20SCx4KAo";
 const API_KEY = "AIzaSyDyT5W0Jh49F30Pqqtyfdf7pDLFKLJoAnw";
 const GIT_URL = "https://jnn-pa.googleapis.com/$rpc/google.internal.waa.v1.Waa/GenerateIT";
+/** The same GenerateIT service behind youtube.com — the path the page itself and the WebView minter use. Tried when
+ *  jnn-pa answers an error (rate limit, 5xx, a blocked host), so one flaky endpoint never ends the BotGuard step. */
+const GIT_URL_FALLBACK = "https://www.youtube.com/api/jnn/v1/GenerateIT";
+/** A BotGuard run is retried on a fresh run while the boot deadline (20 s) still has room for another. */
+const MINT_ATTEMPTS = 3;
+const MINT_RETRY_WINDOW_MS = 9000;
+
+function sleepMs(ms: number): Promise<void> {
+  return new Promise<void>(function (resolve) {
+    setTimeout(function () {
+      resolve();
+    }, ms);
+  });
+}
 
 type VmEntry = (...args: unknown[]) => unknown;
 type Minter = (id: Uint8Array) => unknown;
@@ -150,7 +164,8 @@ function hostInfo(extras: Record<string, unknown> | null): Record<string, unknow
   return h;
 }
 
-async function waaJson(url: string, body: string): Promise<{ status: number; json: unknown[] }> {
+/** One POST to the WAA service, failing with the HTTP status when it is not 2xx. */
+async function waaJsonOnce(url: string, body: string): Promise<{ status: number; json: unknown[] }> {
   const r = await HttpRequest.post(url)
     .headers(waaHeaders())
     .setHeader("User-Agent", DESKTOP_UA)
@@ -168,17 +183,53 @@ async function waaJson(url: string, body: string): Promise<{ status: number; jso
   return { "status": r.status, "json": await r.jsonArray() };
 }
 
+/**
+ * [waaJsonOnce] with a second try per endpoint (short back-off) and, for GenerateIT, the youtube.com endpoint as a
+ * fallback — the failure that ends BotGuard on one host is usually not there on the other.
+ */
+async function waaJson(url: string, body: string): Promise<{ status: number; json: unknown[] }> {
+  const urls = url === GIT_URL ? [GIT_URL, GIT_URL_FALLBACK] : [url];
+  let lastError: unknown = null;
+  for (let u = 0; u < urls.length; u++) {
+    const target = urls[u] as string;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        return await waaJsonOnce(target, body);
+      } catch (e) {
+        lastError = e;
+        console.warn(
+          "bg waa " + target + " try " + (attempt + 1) + " failed: " + (e instanceof Error ? e.message : String(e)),
+        );
+        if (attempt === 0) await sleepMs(400);
+      }
+    }
+  }
+  throw lastError;
+}
+
 /** Content-PO minter from main's `get_player_config` payload. HttpRequest only — never fetch. */
 export async function minterFromConfig(
   cfg: Record<string, unknown>,
   out: Record<string, unknown>,
 ): Promise<(id: Uint8Array) => unknown> {
-  try {
-    return await buildMinter(cfg, out);
-  } catch (e) {
-    finishBotguardDump();
-    throw e;
+  const started = Date.now();
+  let lastError: unknown = null;
+  for (let attempt = 1; attempt <= MINT_ATTEMPTS; attempt++) {
+    out["attempt"] = attempt;
+    try {
+      return await buildMinter(cfg, out);
+    } catch (e) {
+      lastError = e;
+      finishBotguardDump();
+      console.warn(
+        "bg mint attempt " + attempt + " failed at " + out["step"] + ": " + (e instanceof Error ? e.message : String(e)),
+      );
+      // Another run only while the boot deadline still has room for it.
+      if (attempt >= MINT_ATTEMPTS || Date.now() - started > MINT_RETRY_WINDOW_MS) break;
+      await sleepMs(300 * attempt);
+    }
   }
+  throw lastError;
 }
 
 async function buildMinter(

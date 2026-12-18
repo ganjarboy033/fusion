@@ -119,12 +119,20 @@ internal class ShortsFeedState(private val graph: AppGraph, private val chip: Sh
         page = 0
     }
 
+    /**
+     * Appends the next batch behind the Shorts already loaded — never replaces them, so the pager keeps its place
+     * and scrolling on never needs a reload. One batch at a time; an empty or failed batch is retried by the next
+     * call (the pager asks again as the viewer nears the end).
+     */
     suspend fun more() {
         if (busy) return
         busy = true
-        val got = fetchBatch()
-        if (got.isNotEmpty()) items = items.orEmpty() + got
-        busy = false
+        try {
+            val got = runCatching { fetchBatch() }.getOrDefault(emptyList())
+            if (got.isNotEmpty()) items = (items.orEmpty() + got).distinctBy { it.id }
+        } finally {
+            busy = false
+        }
     }
 }
 

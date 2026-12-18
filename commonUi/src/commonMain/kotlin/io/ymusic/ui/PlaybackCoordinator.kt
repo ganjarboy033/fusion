@@ -16,6 +16,8 @@ import io.ymusic.player.QueueOrigin
 import io.ymusic.player.QueueSource
 import io.ymusic.player.QueueState
 import io.ymusic.player.isEnded
+import io.ymusic.settings.AppSettings
+import io.ymusic.settings.flow
 import io.ymusic.ui.playhistory.PlayAgainSession
 import kmpcommon.log.Logger
 import kmpcommon.log.info
@@ -89,6 +91,7 @@ class PlaybackCoordinator(
                 }
             }
         }
+        scope.launch { recoverFromBotGuardFailures() }
         val pruneUngrantedFolders = graph.pruneUngrantedFolders
         if (pruneUngrantedFolders != null) {
             scope.launch {
@@ -440,3 +443,48 @@ fun YtFeedItem.toYtMedia() = PlayableItem.YtMedia(
     durationMs = durationMs,
     live = live,
 )
+
+/** Errors that mean BotGuard / the PO token (not the network, not the video) let playback down. */
+private fun PlayerError.isBotGuardFailure(): Boolean {
+    if (code == PlayerError.PO_TOKEN_REJECTED) return true
+    val text = (code + " " + (message ?: "")).lowercase()
+    return "botguard" in text || "po token" in text || "potoken" in text || "integrity" in text ||
+        code in BOT_GUARD_CODES
+}
+
+private val BOT_GUARD_CODES = setOf("E20074", "E20148", "E20149", "E20155", "E20156", "E20165")
+private const val MAX_RECOVERIES = 3
+
+/**
+ * The "Ulangi saat BotGuard gagal" checkboxes (Settings > PO Token). When playback fails on BotGuard / the PO token:
+ *  - retry on: the same track is loaded again, up to [MAX_RECOVERIES] times with a growing pause;
+ *  - resume on: it continues from where it stopped, otherwise it starts from the beginning;
+ *  - switch on: another PO-token provider is made active first, so the retry uses a new token.
+ * The failed session is reset by the player before the new load, so BotGuard runs from scratch each time.
+ */
+private suspend fun PlaybackCoordinator.recoverFromBotGuardFailures() {
+    val settings = graph.settings
+    var tracked: String? = null
+    var tries = 0
+    player.status.map { it.error }.distinctUntilChanged().collect { err ->
+        if (err == null || !err.isBotGuardFailure()) return@collect
+        if (!settings.flow(AppSettings.poRetryOnFail).value) return@collect
+        val queue = player.queue.value
+        val item = queue.currentItem ?: return@collect
+        val id = itemId(item)
+        if (id != tracked) {
+            tracked = id
+            tries = 0
+        }
+        if (tries >= MAX_RECOVERIES) return@collect
+        tries++
+        kotlinx.coroutines.delay(1_200L * tries)
+        val resumeAt = if (settings.flow(AppSettings.poRetryResume).value) player.progress.value.positionMs else 0L
+        if (settings.flow(AppSettings.poRetrySwitch).value) {
+            val label = activePoTokenRouting?.switchProvider()
+            if (label != null) showToast("Token baru: $label") { }
+        }
+        // The same queue, same track: a fresh load (the broken session is reset first).
+        player.setQueue(queue.items, queue.currentIndex, resumeAt, true, queueId = queue.queueId, origin = QueueOrigin.Unknown)
+    }
+}

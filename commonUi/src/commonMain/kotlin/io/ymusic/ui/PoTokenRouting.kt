@@ -8,7 +8,13 @@ package io.ymusic.ui
 interface PoTokenRouting {
     /** Mints a content PO token for [videoId]; [engine] is the built-in (BotGuard in the JS engine) minter. */
     suspend fun mint(videoId: String, engine: suspend () -> String): String
+
+    /** Makes the next enabled provider the active one (a retry after BotGuard failed); its label, or null when there is none. */
+    suspend fun switchProvider(): String? = null
 }
+
+/** The platform's router, set once at start-up; the playback recovery asks it to switch provider. */
+var activePoTokenRouting: PoTokenRouting? = null
 
 object PoTokenIds {
     /** Built-in minter: BotGuard in the app's JS engine (the default). */

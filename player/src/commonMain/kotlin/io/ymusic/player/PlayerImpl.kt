@@ -250,6 +250,12 @@ internal class PlayerImpl(
         }
     }
 
+    override fun preload(item: PlayableItem) {
+        if (released) return
+        val engine = engineFor(item, create = true) ?: return
+        if (engine.status.value.state.readyToLoad) preloadOn(engine, item)
+    }
+
     override fun play() {
         if (released) return
         setPlayWhenReadyIntent(true)
